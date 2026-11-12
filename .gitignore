@@ -1,0 +1,5 @@
+.split4_aufraeumen_wt/
+build-split4*
+*.configure.log
+*.build.log
+__pycache__/
