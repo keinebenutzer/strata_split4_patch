@@ -71,6 +71,7 @@ def main() -> int:
     ap.add_argument("--context", type=int, default=131072, help="Kontext, fuer den geprueft wird (Default 131072)")
     ap.add_argument("--allow-untested", action="store_true", help="auch eine Architektur durchrechnen, die Strata nicht gefahren ist")
     ap.add_argument("--selftest", help="gebautes strata-split-selftest: fragt die Karte nach ihrer eigenen Shared-Memory-Zahl")
+    ap.add_argument("--als-ob", metavar="CC", help="die Compute Capability aller Karten annehmen (Name und Groesse bleiben die echten) -- die Frage vor dem Kauf")
     args = ap.parse_args()
 
     tree = find_tree(args.baum)
@@ -89,6 +90,12 @@ def main() -> int:
     print(f"  alle gleich: {'ja' if same and spread <= 512 else 'nein'}"
           f"{'' if same else '  (Namen/Compute Capability unterscheiden sich)'}"
           f"{'' if spread <= 512 else f'  (Spanne {spread} MiB -- eine Karte hat weniger, meist ECC)'}")
+
+    if args.als_ob:
+        cc = int(args.als_ob)
+        for c in cards:
+            c["cc"] = cc
+        print(f"  angenommen: sm_{cc} auf {len(cards)} Karten (Name und Groesse bleiben die echten)")
 
     if args.selftest:
         exe = pathlib.Path(args.selftest)
@@ -115,6 +122,8 @@ def main() -> int:
     counts = tested.get(arch, ())
     print(f"\nRegel der Engine ({tree}):")
     print(f"  Architektur {arch}: von Strata gefahren" if counts else f"  Architektur {arch}: von Strata noch nicht gefahren")
+    if not counts and hasattr(SE, "arch_note"):
+        print("  " + SE.arch_note(arch))
     if counts:
         print(f"  gelistete Karten-Anzahlen: {counts}"
               f"{'' if len(cards) in counts else f'  -- {len(cards)} Karten sind NICHT gelistet (allow_untested laesst es trotzdem zu)'}")
