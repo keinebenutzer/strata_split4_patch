@@ -76,6 +76,12 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
   `test_split_engine.py` (57 Fälle der Kartenregel), `test_split_hcsplit.py` (9), `test_split_gen_keys.py` (5)
   — die Python-Tests von der Baumwurzel aus mit `PYTHONPATH=.`. `convert_check.py` und `tile_check.py` sind
   manuelle Prüfläufe, die einen Modellpfad wollen, und wurden nicht gelaufen.
+* **bewiesen (12.11.2026, Gegenbau für eine andere Architektur):** `strata-split-4` und `strata-split-selftest`
+  bauen für **sm_75** (Turing, 64 KiB) konfliktfrei durch (73 MB / 27 MB, 0 Fehler). Der Gegenversuch zeigt, warum:
+  wird das 32-Spalten-Layout erzwungen, **scheitert der Build am Compile-Zeitpunkt** mit
+  `static assertion failed with "k_gdn_ch_rec asks a card for more shared memory than a block can opt into (src/arch_caps.hpp)"`
+  — auf sm_86 ist derselbe Build grün. Die Karte selbst läuft in dieser Sandbox nicht (nur eine sm_86 ist da),
+  ein 4×-Turing-Rechner ist damit **gebaut, aber nicht gefahren**.
 * **produktiv gefahren (11.11.2026, 2gb):** 4× RTX A4000 sm_86, 106–116 tok/s.
 * **nicht gefahren:** vier Turing-Karten (sm_75) — der Patch macht den Build möglich und meldet die Grenze,
   aber ein echter Lauf auf vier 3090 steht aus. Ebenso sm_89, sm_90, sm_120 mit vier Karten.
