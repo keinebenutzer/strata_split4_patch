@@ -1,5 +1,7 @@
 # strata_split4_patch — die All-Cards-Split-Engine für vier Karten, ohne Architektur-Hardcoding
 
+**Bedienung: [LESEN.md](LESEN.md)** (check / einspielen / zurücknehmen / Ablauf vor `update.sh`). Details hier unten.
+
 Der Patch, der aus Strata 0.1.59.1 die Split-Engine macht, die **jede Schicht auf allen Karten** laufen lässt
 (2–4 Karten), plus die Skripte, die sie auf einem Rechner zum Laufen bringen, den niemand hier je gesehen hat.
 
