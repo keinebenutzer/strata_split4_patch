@@ -62,10 +62,12 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Was bewiesen ist und was nicht
 
-* **bewiesen (12.11.2026, Sandbox, 1× A4000 sm_86):** Patch konfliktfrei auf frischer Worktree `7726f80c`;
-  `strata-split-4` für sm_86 baut; `strata-split-selftest` für CUDA baut und läuft; CPU-Unit-Tests grün
-  (neu: `split_arch_caps_test` — die Tabelle gegen die published CUDA-Zahlen, beide Layouts dagegen, die
-  Selbsttest-Regel durchgespielt).
+* **bewiesen (12.11.2026, Sandbox, 1× A4000 sm_86):** Patch konfliktfrei auf frischer Worktree `7726f80c`
+  (14 Dateien; `apply` → `revert` → Baum wieder sauber). `strata-split-4` für sm_86 baut (74 MB).
+  `strata-split-selftest` wird für CUDA gebaut und **läuft auf der Karte grün**:
+  `device 0: NVIDIA RTX A4000 (sm_86), 48 SMs, 15.6 GiB, 99 KiB shared memory a block` /
+  `self-test PASSED in 252 ms: card 0: wmma, expert tile, dense product, dp4a, recurrent step against a scalar reference`.
+  CPU-Unit-Tests grün (`split_arch_caps_test`: „13 published capabilities, 32-Spalten-Layout 74372 Bytes, 16-Spalten 57988").
 * **produktiv gefahren (11.11.2026, 2gb):** 4× RTX A4000 sm_86, 106–116 tok/s.
 * **nicht gefahren:** vier Turing-Karten (sm_75) — der Patch macht den Build möglich und meldet die Grenze,
   aber ein echter Lauf auf vier 3090 steht aus. Ebenso sm_89, sm_90, sm_120 mit vier Karten.
