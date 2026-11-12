@@ -45,6 +45,7 @@ bash ../strata_split4_patch/apply_patch.sh apply     # 3) Patch wieder rauf
 
 ```bash
 python3 ../strata_split4_patch/check_split4.py --baum ~/Machen/Strata --modell ~/Modelle/modell.gguf
+python3 ../strata_split4_patch/check_split4.py --baum ~/Machen/Strata --als-ob 75     # was wäre ein Rechner mit Turing-Karten?
 bash      ../strata_split4_patch/install.sh    --baum ~/Machen/Strata --selbsttest
 bash      ../strata_split4_patch/aufraeumen.sh --baum ~/Machen/Strata --zyklus
 ```

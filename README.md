@@ -64,13 +64,18 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 ## Was bewiesen ist und was nicht
 
 * **bewiesen (12.11.2026, Sandbox, 1× A4000 sm_86):** Patch konfliktfrei auf frischer Worktree `7726f80c`
-  (14 Dateien; `apply` → `revert` → Baum wieder sauber). `strata-split-4` für sm_86 baut (74 MB).
+  (15 Dateien; `apply` → `revert` → Baum wieder sauber, und der gelegte Baum unterscheidet sich null Zeilen
+  von der Ast-Spitze). `strata-split-4` für sm_86 baut (74 MB).
   `strata-split-selftest` wird für CUDA gebaut und **läuft auf der Karte grün**:
   `device 0: NVIDIA RTX A4000 (sm_86), 48 SMs, 15.6 GiB, 99 KiB shared memory a block` /
   `self-test PASSED in 252 ms: card 0: wmma, expert tile, dense product, dp4a, recurrent step against a scalar reference`.
   CPU-Unit-Tests grün (`split_arch_caps_test`: „13 published capabilities, 32-Spalten-Layout 74372 Bytes, 16-Spalten 57988").
   `tests/split/test_arch_caps_parity.py` hält die Shared-Memory-Zahlen der Kartenregel an die der C++-Tabelle —
   über den Compiler, nicht über eingelesenen Text: „arch_caps-Parität: alle 15 Stufen gleich (32 Spalten ab 70, darunter 16)".
+  Die vorhandenen Split-Tests bleiben grün: `split_card_check_test`, `split_selftest_policy_test` (C++),
+  `test_split_engine.py` (57 Fälle der Kartenregel), `test_split_hcsplit.py` (9), `test_split_gen_keys.py` (5)
+  — die Python-Tests von der Baumwurzel aus mit `PYTHONPATH=.`. `convert_check.py` und `tile_check.py` sind
+  manuelle Prüfläufe, die einen Modellpfad wollen, und wurden nicht gelaufen.
 * **produktiv gefahren (11.11.2026, 2gb):** 4× RTX A4000 sm_86, 106–116 tok/s.
 * **nicht gefahren:** vier Turing-Karten (sm_75) — der Patch macht den Build möglich und meldet die Grenze,
   aber ein echter Lauf auf vier 3090 steht aus. Ebenso sm_89, sm_90, sm_120 mit vier Karten.
