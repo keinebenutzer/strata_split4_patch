@@ -20,6 +20,7 @@ Zahl gebunden, die niemand aufgeschrieben hatte**. Beides ist jetzt anders:
 | Prompt-Kernel-Layout | 32 Spalten (CUDA) / 16 Spalten (HIP) — nach Backend entschieden | nach der **Shared-Memory-Grenze der Karte** entschieden; ein `static_assert` meldet eine unpassende Karte zur Build-Zeit statt nach drei Minuten Modell-Load |
 | Kernel-Beweis auf einer fremden Karte | nur für AMD (Selftest war in CMake an HIP gebunden) | **auch für NVIDIA**: `strata-split-selftest` wird für CUDA gebaut, und die Engine läuft ihn vor dem Modell-Load auf jeder Architektur, die Strata nicht gefahren ist |
 | Kartenanzahl 4 auf sm_86 | in der Regel-Tabelle nicht gelistet (auto sagte nein) | gelistet: gefahren und gemessen am 11.11.2026 (4× A4000, 106–116 tok/s) |
+| Eine unbekannte Architektur | „only been run on sm_86/sm_120 cards" und Schluss | die Regel sagt in Worten, was die Karte hat: `arch_note` — „sm_75: 64 KiB shared memory a block, prompt kernel drops to 16 columns, 32 need 73 KiB, self-test proves the kernels first" |
 
 ## Die eine echte Architektur-Grenze (das war die Überraschung)
 
@@ -36,7 +37,7 @@ Decode-Kernel sind unkritisch (18,0 KiB). `sm_98` gibt es nicht; reale Stufen si
 
 | Datei | was sie tut |
 |---|---|
-| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `7726f80c`) |
+| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `7726f80c`, 972 Zeilen, 15 Dateien; der gelegte Baum unterscheidet sich **null Zeilen** von der Ast-Spitze) |
 | `split4/BASE.txt` | die Basis-Commit-Nummer, damit die Skripte sie nicht raten |
 | `install.sh` | Karten fragen → prüfen → anwenden → bauen → beweisen. Optionen `--nur-pruefen`, `--ohne-bau`, `--zurueck`, `--selbsttest`, `--testbau`, `--arch`, `--karten` |
 | `check_split4.py` | prüfen ohne zu ändern: Karten (nvidia-smi), Modell (GGUF), dieselbe Regel wie die Engine, plus der Bau-Befehl für diesen Rechner |
@@ -68,6 +69,8 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
   `device 0: NVIDIA RTX A4000 (sm_86), 48 SMs, 15.6 GiB, 99 KiB shared memory a block` /
   `self-test PASSED in 252 ms: card 0: wmma, expert tile, dense product, dp4a, recurrent step against a scalar reference`.
   CPU-Unit-Tests grün (`split_arch_caps_test`: „13 published capabilities, 32-Spalten-Layout 74372 Bytes, 16-Spalten 57988").
+  `tests/split/test_arch_caps_parity.py` hält die Shared-Memory-Zahlen der Kartenregel an die der C++-Tabelle —
+  über den Compiler, nicht über eingelesenen Text: „arch_caps-Parität: alle 15 Stufen gleich (32 Spalten ab 70, darunter 16)".
 * **produktiv gefahren (11.11.2026, 2gb):** 4× RTX A4000 sm_86, 106–116 tok/s.
 * **nicht gefahren:** vier Turing-Karten (sm_75) — der Patch macht den Build möglich und meldet die Grenze,
   aber ein echter Lauf auf vier 3090 steht aus. Ebenso sm_89, sm_90, sm_120 mit vier Karten.

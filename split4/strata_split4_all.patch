@@ -58,10 +58,10 @@ index 7a76a79c..4a0c30c3 100644
      target_compile_definitions(split_${_tt} PRIVATE FNX_NCARD=${_n0} FNX_27B=0)
 diff --git a/src/split/src/arch_caps.hpp b/src/split/src/arch_caps.hpp
 new file mode 100644
-index 00000000..cc192ae2
+index 00000000..cde7e072
 --- /dev/null
 +++ b/src/split/src/arch_caps.hpp
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,94 @@
 +#pragma once
 +// What a CUDA compute capability brings, in one table instead of `#if FNX_ARCH >= 80` spread over the kernels: the
 +// shared memory a block may opt into, whether the four-way int8 dot product exists, which f16 mma the tree uses, and
@@ -90,9 +90,8 @@ index 00000000..cc192ae2
 +         : cc == 75 ? 64                       // Turing (2080, 3090, T4)
 +         : (cc == 80 || cc == 87) ? 163       // A100/A800 class
 +         : (cc == 86 || cc == 89) ? 99        // GA10x (A4000, A5000, 3090) and Ada
-+         : cc >= 90 && cc < 100 ? 227         // Hopper
-+         : cc >= 100 && cc < 120 ? 227        // data-center Blackwell
-+         : cc >= 120 ? 99                     // consumer Blackwell (RTX 50xx, RTX PRO 6000)
++         : cc >= 90 && cc < 120 ? 227         // Hopper and data-center Blackwell
++         : cc >= 120 && cc < 130 ? 99        // consumer Blackwell (RTX 50xx, RTX PRO 6000)
 +         : SMEM_FLOOR_KIB;
 +}
 +constexpr int smem_per_block(int cc) { return smem_per_block_kib(cc) * 1024; }
@@ -596,10 +595,10 @@ index 6693c7a6..847500a2 100644
              const uint8_t* p = src + b * 144;
 diff --git a/src/split/tools/arch_caps_test.cpp b/src/split/tools/arch_caps_test.cpp
 new file mode 100644
-index 00000000..50525ae4
+index 00000000..fa7dccfe
 --- /dev/null
 +++ b/src/split/tools/arch_caps_test.cpp
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,81 @@
 +// CPU unit test of src/arch_caps.hpp: the shared-memory table against the published CUDA figures, the layout the
 +// kernels need against that table, and the self-test rule for a card Strata has not run the split on.  No GPU, no card.
 +#include "../src/arch_caps.hpp"
@@ -676,9 +675,10 @@ index 00000000..50525ae4
 +    check(n86.find("99 KiB") != std::string::npos && n86.find("run by Strata") != std::string::npos, "sm_86's line: " + n86);
 +    check(n75.find("64 KiB") != std::string::npos && n75.find("not run by Strata") != std::string::npos, "sm_75's line: " + n75);
 +
-+    std::printf(fails ? "arch_caps: %d FAIL\n" : "arch_caps: all checks passed (%zu published capabilities, the 32-column layout is %d bytes, the 16-column %d)\n",
-+                fails, published.size(), floats(32), floats(16));
-+    return fails ? 1 : 0;
++    if (fails) { std::printf("arch_caps: %d FAIL\n", fails); return 1; }
++    std::printf("arch_caps: all checks passed (%d published capabilities, the 32-column layout is %d bytes, the 16-column %d)\n",
++                (int) published.size(), floats(32), floats(16));
++    return 0;
 +}
 diff --git a/src/split/tools/selftest_main.cpp b/src/split/tools/selftest_main.cpp
 index 0288e520..9e8c2096 100644
@@ -727,7 +727,7 @@ index 0288e520..9e8c2096 100644
      const auto t0 = std::chrono::steady_clock::now();
      const std::string bad = fnx::selftest_card(dev, covered);
 diff --git a/strata_control/split_engine.py b/strata_control/split_engine.py
-index 451567ed..e014dbd8 100644
+index 451567ed..65e08c0d 100644
 --- a/strata_control/split_engine.py
 +++ b/strata_control/split_engine.py
 @@ -12,7 +12,7 @@ has actually been run:
@@ -811,7 +811,43 @@ index 451567ed..e014dbd8 100644
  # What a card must have FREE, not just own: other programs on a shared box or a desktop hold part of it (srv118, 2 x RTX PRO 6000 held to 8 GB free: the plan still
  # said "all-cards split" and would have fetched the 5.2 GB draft layer). The fit counts free memory minus the engine's own default reserve (--vram-reserve-mib 700,
  # strata_control.drafting.SLOT_RESERVE_MIB); a card whose free memory is not known is counted by its size, as before.
-@@ -207,7 +246,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -188,6 +227,35 @@ def scan_model(first_shard: str | pathlib.Path) -> ModelFacts:
+     return ModelFacts(routed_types, routed_bytes, embd_type, shexp, embd_ram, layers, experts, ple_type, output_type)
+ 
+ 
++# The published CUDA opt-in shared memory per block (KiB). src/split/src/arch_caps.hpp is the authority for the
++# engine; tests/split/test_arch_caps_parity.py compares the two tables so they cannot drift apart.
++SHARED_MEM_KIB = {70: 96, 75: 64, 80: 163, 86: 99, 87: 163, 89: 99, 120: 99, 121: 99}
++SMEM_FLOOR_KIB = 64                       # what an unlisted capability is assumed to have
++PROMPT_LAYOUT_KIB = 73                    # the 32-column recurrent prompt kernel asks 74372 bytes a block
++
++
++def shared_mem_kib(arch: str) -> int:
++    cc = int(arch[3:]) if arch.startswith("sm_") else 0
++    if cc in SHARED_MEM_KIB:
++        return SHARED_MEM_KIB[cc]
++    if 90 <= cc < 120:
++        return 227
++    if 120 <= cc < 130:
++        return 99
++    return SMEM_FLOOR_KIB
++
++
++def arch_note(arch: str) -> str:
++    """One plain line about what a card the engine has never run on can do, so an untested architecture is a
++    measured question and not a guess."""
++    if not arch.startswith("sm_"):
++        return ""
++    k = shared_mem_kib(arch)
++    layout = ("32-column prompt layout fits" if k >= PROMPT_LAYOUT_KIB
++              else "prompt kernel drops to 16 columns, 32 need 73 KiB")
++    return f"{arch}: {k} KiB shared memory a block, {layout}, self-test proves the kernels first"
++
++
+ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: float, ram_available_gib: float, model: ModelFacts,
+            context: int = TESTED_CONTEXT, allow_untested: bool = False, cache_mib: int = CONVERSATION_CACHE_MIB) -> Decision:
+     """Whether the all-cards split engine runs this launch, with plain reasons when not."""
+@@ -207,7 +275,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
          if len({c.vendor for c in cards}) != 1:
              why.append("the cards are of different makes")
          if len({(c.name, c.vram_mib) for c in cards}) != 1:
@@ -825,7 +861,16 @@ index 451567ed..e014dbd8 100644
          if make == "nvidia" and not all(c.cc >= 70 for c in cards):
              why.append("a card is too old for it")
          if make == "amd" and not all(c.arch_name in BUILT_ARCHS["amd"] for c in cards):
-@@ -242,16 +286,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -223,7 +296,7 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+             why.append(f"it has only been run on {ran} cards, not {n}")
+     if cards and not all(c.arch_name in tested for c in cards):
+         if allow_untested:
+-            untested.append(f"card architecture {cards[0].arch_name}")
++            untested.append(arch_note(cards[0].arch_name) or f"card architecture {cards[0].arch_name}")
+         else:
+             ran = "/".join(tested) if tested else "no"
+             why.append(f"it has only been run on {ran} cards, not {cards[0].arch_name}")
+@@ -242,16 +315,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
      if model.embd_type not in readable:
          why.append(f"the token embeddings are {model.embd_type}, it needs Q8_0" if not converts else
                     f"the token embeddings are {model.embd_type}, which it cannot convert to Q8_0")
@@ -849,3 +894,79 @@ index 451567ed..e014dbd8 100644
      if cards and n >= 2 and min(c.room_mib for c in cards) / 1024 < need_vram:
          has = f"{min(c.room_mib for c in cards) / 1024:.0f} GiB" + (" free" if any(c.free_mib is not None for c in cards) else "")   # free memory when it was read, else the size
          why.append(f"all the experts do not fit in the cards' memory (each card needs about {need_vram:.0f} GiB, has {has})")
+diff --git a/tests/split/test_arch_caps_parity.py b/tests/split/test_arch_caps_parity.py
+new file mode 100644
+index 00000000..659d3665
+--- /dev/null
++++ b/tests/split/test_arch_caps_parity.py
+@@ -0,0 +1,70 @@
++#!/usr/bin/env python3
++# /// script
++# requires-python = ">=3.12"
++# ///
++"""Hält die zwei Shared-Memory-Tabellen zusammen: die des Engine-Codes (src/split/src/arch_caps.hpp) und die der
++Kartenregel (strata_control/split_engine.py). Bewiesen wird über den Compiler, nicht über eingelesenen Text --
++ein kleines C++-Programm gegen den Header ausgedruckt und Zahl für Zahl gegen shared_mem_kib() gehalten.
++
++    python3 tests/split/test_arch_caps_parity.py
++"""
++import pathlib
++import subprocess
++import sys
++import tempfile
++
++ROOT = pathlib.Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT))
++from strata_control import split_engine as SE                     # noqa: E402
++
++CCS = [61, 70, 75, 80, 86, 87, 89, 90, 100, 103, 110, 120, 121, 130, 135]
++
++CPP = """
++#include "arch_caps.hpp"
++#include <cstdio>
++int main() {
++    const int ccs[] = {%s};
++    for (int cc : ccs) printf("%%d:%%d\\n", cc, fnx::smem_per_block_kib(cc));
++    return 0;
++}
++""" % ", ".join(str(c) for c in CCS)
++
++
++def main() -> int:
++    with tempfile.TemporaryDirectory() as td:
++        src = pathlib.Path(td) / "probe.cpp"
++        exe = pathlib.Path(td) / "probe"
++        src.write_text(CPP, encoding="utf-8")
++        build = subprocess.run(["g++", "-std=c++17", f"-I{ROOT / 'src/split/src'}", str(src), "-o", str(exe)],
++                               capture_output=True, text=True)
++        if build.returncode != 0:
++            print("arch_caps.hpp ließ sich nicht bauen:\n" + build.stderr)
++            return 1
++        out = subprocess.run([str(exe)], capture_output=True, text=True)
++        if out.returncode != 0:
++            print("Der C++-Ausdruck lief nicht:\n" + out.stderr)
++            return 1
++        cpp = {int(a): int(b) for a, b in (line.split(":") for line in out.stdout.split())}
++
++    bad = 0
++    for cc in CCS:
++        py = SE.shared_mem_kib(f"sm_{cc}")
++        mark = "ok" if py == cpp[cc] else "ANDERS"
++        if py != cpp[cc]:
++            bad += 1
++        print(f"  sm_{cc:<4} C++ {cpp[cc]:>4} KiB   Python {py:>4} KiB   {mark}")
++    # die Layout-Entscheidung selbst: ab welcher Karte passen 32 Spalten?
++    wide_cpp = [cc for cc in CCS if cpp[cc] * 1024 >= 74372]
++    wide_py = [cc for cc in CCS if SE.shared_mem_kib(f"sm_{cc}") * 1024 >= SE.PROMPT_LAYOUT_KIB * 1024]
++    if wide_cpp != wide_py:
++        bad += 1
++        print(f"  Layout-Schwelle ANDERS: C++ {wide_cpp}, Python {wide_py}")
++    if bad:
++        print(f"arch_caps-Parität: {bad} Abweichungen")
++        return 1
++    print(f"arch_caps-Parität: alle {len(CCS)} Stufen gleich (32 Spalten ab {wide_cpp[0]}, darunter 16)")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
