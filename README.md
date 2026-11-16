@@ -2,11 +2,13 @@
 
 **Bedienung: [LESEN.md](LESEN.md)** (check / einspielen / zurücknehmen / Ablauf vor `update.sh`). Details hier unten.
 
-Der Patch, der aus Strata 0.1.59.1 die Split-Engine macht, die **jede Schicht auf allen Karten** laufen lässt
+Der Patch, der aus Strata 0.1.60/0.1.61 die Split-Engine macht, die **jede Schicht auf allen Karten** laufen lässt
 (2–4 Karten), plus die Skripte, die sie auf einem Rechner zum Laufen bringen, den niemand hier je gesehen hat.
 
-**Basis:** `7726f80c` = Engine 0.1.59.1. **Ast mit dem Patch:** `agent/hermes-split4-arch` in `pott/strata_lokal`
-(über `agent/hermes-multigpu`, Spitze `6fd5a3c5`).
+**Basis:** `c77572806` = Tag **v0.2.15** (Control 0.1.61, Engine-Paket 0.1.60). **Ast mit dem Patch:**
+`agent/hermes-split4-arch-0161` in `pott/strata_lokal` (getragen von `agent/hermes-split4-arch` per
+`git rebase --onto c77572806 7726f80c`, darunter der delta3-Nachzug; alter Schnitt: Tag
+`archive/split4-on-7726f80c`).
 
 ## Worum es geht
 
@@ -37,7 +39,7 @@ Decode-Kernel sind unkritisch (18,0 KiB). `sm_98` gibt es nicht; reale Stufen si
 
 | Datei | was sie tut |
 |---|---|
-| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `7726f80c`, 972 Zeilen, 15 Dateien; der gelegte Baum unterscheidet sich **null Zeilen** von der Ast-Spitze) |
+| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `c77572806`, 991 Zeilen, 15 Dateien; der gelegte Baum unterscheidet sich **null Zeilen** von der Ast-Spitze) |
 | `split4/BASE.txt` | die Basis-Commit-Nummer, damit die Skripte sie nicht raten |
 | `install.sh` | Karten fragen → prüfen → anwenden → bauen → beweisen. Optionen `--nur-pruefen`, `--ohne-bau`, `--zurueck`, `--selbsttest`, `--testbau`, `--arch`, `--karten` |
 | `check_split4.py` | prüfen ohne zu ändern: Karten (nvidia-smi), Modell (GGUF), dieselbe Regel wie die Engine, plus der Bau-Befehl für diesen Rechner |
@@ -61,8 +63,33 @@ bash install.sh --baum /pfad/zum/strata
 Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRATA_SPLIT_CARDS="4" -DCMAKE_CUDA_ARCHITECTURES=<cc>`.
 (`STRATA_BUILD_SPLIT` allein reicht nicht — ohne `STRATA_ENABLE_CUDA` sagt CMake „needs a Linux CUDA or HIP build, skipped“.)
 
+## Was der Sprung auf 0.2.15 (Engine 0.1.60) geändert hat
+
+* **Upstream hat die eigenen Punktkerne des Split-Engine-Decode ersetzt:** `src/split/src/qdot.cuh`
+  (Commit `58414f3ec`, „split: own decode dots, no ggml-cuda header in the engine“). Der Typ-Enum heißt jetzt
+  `GgmlType` mit `T_*`, und es gibt **keine** `vec_dot_iq2_xs_q8_1` / `vec_dot_iq2_xxs_q8_1`.
+* **Deshalb ist IQ2_XS/IQ2_XXS aus dem Patch gefallen.** Unser alter Schnitt hatte diese beiden Experten-Typen
+  in die Akzeptanzliste und in die Dispatch-Listen gehoben. Ohne die Kerne würde ein IQ2-Pack zwar geladen,
+  aber `moe_mm` / `wmoe_gate_up` / `moe_mm_big` würfen mitten im Laden „expert type 17 not handled“.
+  Der neue Schnitt lehnt IQ2_XS/IQ2_XXS wieder früh und mit Klartext ab. Die Typgrößen in `gguf.cpp` bleiben
+  (der Header-Leser braucht sie). Wer IQ2-Experten auf vier Karten fahren will, braucht zuerst einen
+  IQ2_XS/IQ2_XXS-Punktkern in `qdot.cuh` — das ist ein eigener Auftrag, kein Nachzug.
+  **Betroffen ist der produktive Stand auf 2gb nicht:** das Pack dort ist IQ3_XXS.
+* Der Rest des Patches ist unverändert durchgekommen (EC_POOLS 4→8, CardW 1024, `FNX_EXPERT_RAM_GIB`,
+  Q2_0-Shared-Expert-Schutz, Fehlerbericht aller Karten, IQ3_S-Umwandlung, arch_caps-Tabelle, `arch_note`,
+  delta3). Upstream hat inzwischen selbst `T_IQ2_XXS`/`T_IQ2_XS` im Enum und einen `memlock_test` —
+  beides ist im neuen Schnitt respektiert, nicht ersetzt.
+
 ## Was bewiesen ist und was nicht
 
+* **bewiesen (16.11.2026, neuer Schnitt auf `c77572806`, Sandbox 1× A4000 sm_86, CUDA 12.8):** Zyklus auf
+  frischer Worktree — `git apply --check` konfliktfrei (15 Dateien), `apply`, gelegter Baum **identisch** zur
+  Ast-Spitze `agent/hermes-split4-arch-0161`, `revert` sauber. Bau `-DSTRATA_ENABLE_CUDA=ON
+  -DSTRATA_BUILD_SPLIT=ON -DSTRATA_BUILD_TESTS=ON -DCMAKE_CUDA_ARCHITECTURES=86`: **Exit 0**,
+  `strata-split-2` (75 MB) und alle Split-Tests entstehen. **13 Split-Einheitstests grün, 0 Fehler:**
+  `arch_caps` (13 published capabilities), `batch_plan` (10000 Fälle, 0 Fehler), `card_check`,
+  `expert_residency` (PASS), `pf_ring_plan`, `peer_policy`, `rccl_policy`, `selftest_policy`, `memlock`,
+  `gdn_tc` (0 Fehler), `moe_tile`, `part_price`, `lend_complement` (PASS=***
 * **bewiesen (12.11.2026, Sandbox, 1× A4000 sm_86):** Patch konfliktfrei auf frischer Worktree `7726f80c`
   (15 Dateien; `apply` → `revert` → Baum wieder sauber, und der gelegte Baum unterscheidet sich null Zeilen
   von der Ast-Spitze). `strata-split-4` für sm_86 baut (74 MB).
@@ -91,5 +118,6 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Wo der Ast liegt
 
-`pott/strata_lokal`, Branch `agent/hermes-split4-arch`. Mergen auf `main` bleibt wie üblich dem Benutzer oder
+`pott/strata_lokal`, Branch `agent/hermes-split4-arch-0161` (getragener Altast: `agent/hermes-split4-arch`).
+Mergen auf `main` bleibt wie üblich dem Benutzer oder
 Hermes nach Prüfung überlassen.

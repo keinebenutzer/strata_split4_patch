@@ -1,8 +1,8 @@
 diff --git a/src/split/CMakeLists.txt b/src/split/CMakeLists.txt
-index 7a76a79c..4a0c30c3 100644
+index 21998ed79..7e807062e 100644
 --- a/src/split/CMakeLists.txt
 +++ b/src/split/CMakeLists.txt
-@@ -65,9 +65,7 @@ set(_sp ${CMAKE_CURRENT_SOURCE_DIR})
+@@ -68,9 +68,7 @@ set(_sp ${CMAKE_CURRENT_SOURCE_DIR})
  set(_sp_engine
      ${_sp}/src/gguf.cpp ${_sp}/src/model.cpp ${_sp}/src/store.cpp ${_sp}/src/moe_mma.cu ${_sp}/src/engine.cu
      ${_sp}/src/engine_common.cu ${_sp}/src/prefill.cu ${_sp}/src/session.cpp ${_sp}/src/batch.cpp ${_sp}/tools/sfnx.cpp)
@@ -13,7 +13,7 @@ index 7a76a79c..4a0c30c3 100644
  if(_fnx_hip)
    set(_fnx_lang HIP)
  else()
-@@ -142,9 +140,9 @@ foreach(_n ${STRATA_SPLIT_CARDS})
+@@ -143,9 +141,9 @@ foreach(_n ${STRATA_SPLIT_CARDS})
    set_target_properties(${_t} PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
  endforeach()
  
@@ -51,14 +51,14 @@ index 7a76a79c..4a0c30c3 100644
  # the CPU unit tests sFNX ships (split rule, ring plan, card checks, batch plan, rope, input parser): plain C++, no GPU
  if(STRATA_BUILD_TESTS)
    list(GET STRATA_SPLIT_CARDS 0 _n0)
--  foreach(_tt expert_residency_test batch_plan_test pf_ring_plan_test card_check_test rope_test sfnx_input_test peer_policy_test rccl_policy_test selftest_policy_test)
-+  foreach(_tt expert_residency_test batch_plan_test pf_ring_plan_test card_check_test rope_test sfnx_input_test peer_policy_test rccl_policy_test selftest_policy_test arch_caps_test)
+-  foreach(_tt expert_residency_test batch_plan_test pf_ring_plan_test card_check_test rope_test sfnx_input_test peer_policy_test rccl_policy_test selftest_policy_test memlock_test)
++  foreach(_tt expert_residency_test batch_plan_test pf_ring_plan_test card_check_test rope_test sfnx_input_test peer_policy_test rccl_policy_test selftest_policy_test memlock_test arch_caps_test)
      add_executable(split_${_tt} ${_sp}/tools/${_tt}.cpp)
      target_include_directories(split_${_tt} PRIVATE ${_sp}/src ${_sp}/tools)
      target_compile_definitions(split_${_tt} PRIVATE FNX_NCARD=${_n0} FNX_27B=0)
 diff --git a/src/split/src/arch_caps.hpp b/src/split/src/arch_caps.hpp
 new file mode 100644
-index 00000000..cde7e072
+index 000000000..cde7e072b
 --- /dev/null
 +++ b/src/split/src/arch_caps.hpp
 @@ -0,0 +1,94 @@
@@ -157,7 +157,7 @@ index 00000000..cde7e072
 +
 +}  // namespace fnx
 diff --git a/src/split/src/gdn_prompt.cuh b/src/split/src/gdn_prompt.cuh
-index 745c7e87..a24cb8bb 100644
+index 745c7e87a..a24cb8bbc 100644
 --- a/src/split/src/gdn_prompt.cuh
 +++ b/src/split/src/gdn_prompt.cuh
 @@ -163,13 +163,20 @@ __global__ void __launch_bounds__(GDN_PF_THREADS) k_gdn_pf_rec(const float* __re
@@ -199,7 +199,7 @@ index 745c7e87..a24cb8bb 100644
  constexpr int GCH_KQ_PER = GCH * HS / GCR_THREADS, GCH_V_PER = GCH * GCB / GCR_THREADS,
                GCH_PRE_PER = (GCH_PREP_FLOATS + GCR_THREADS - 1) / GCR_THREADS;
 diff --git a/src/split/src/gguf.cpp b/src/split/src/gguf.cpp
-index bf3da9d6..69ac0b02 100644
+index bf3da9d6a..69ac0b02b 100644
 --- a/src/split/src/gguf.cpp
 +++ b/src/split/src/gguf.cpp
 @@ -35,6 +35,8 @@ TypeInfo type_info(uint32_t t) {
@@ -229,7 +229,7 @@ index bf3da9d6..69ac0b02 100644
          owned_.emplace_back();
          conv::convert(t, want, owned_.back());
 diff --git a/src/split/src/gguf.hpp b/src/split/src/gguf.hpp
-index 2bd5efec..a0b200df 100644
+index 2bd5efec6..a0b200df2 100644
 --- a/src/split/src/gguf.hpp
 +++ b/src/split/src/gguf.hpp
 @@ -22,7 +22,7 @@ namespace fnx {
@@ -243,7 +243,7 @@ index 2bd5efec..a0b200df 100644
  
 diff --git a/src/split/src/iq3s_tables.hpp b/src/split/src/iq3s_tables.hpp
 new file mode 100644
-index 00000000..c21fbce9
+index 000000000..c21fbce90
 --- /dev/null
 +++ b/src/split/src/iq3s_tables.hpp
 @@ -0,0 +1,84 @@
@@ -331,75 +331,11 @@ index 00000000..c21fbce9
 +};
 +}  // namespace conv
 +}  // namespace fnx
-diff --git a/src/split/src/kernels.cu b/src/split/src/kernels.cu
-index f5b1d4a4..4ced7114 100644
---- a/src/split/src/kernels.cu
-+++ b/src/split/src/kernels.cu
-@@ -156,6 +156,17 @@ template <ggml_type type> __device__ __forceinline__ float vdot(const void* v, c
-     else if constexpr (type == GGML_TYPE_IQ2_S) return fnx_vec_dot_iq2_s_q8_1(v, y, kbx, iqs);
- #else
-     else if constexpr (type == GGML_TYPE_IQ2_S) return vec_dot_iq2_s_q8_1(v, y, kbx, iqs);
-+#endif
-+#if FNX_HIP
-+    // ggml ships vec_dot_iq2_xs/xxs only for CUDA; the HIP reader (iqdot_hip.cuh) has no IQ2_XS/IQ2_XXS variant,
-+    // so the dispatch below keeps those types out of a HIP build instead of reading them as zero.
-+    else if constexpr (type == GGML_TYPE_IQ2_XS || type == GGML_TYPE_IQ2_XXS) {
-+        static_assert(type != GGML_TYPE_IQ2_XS, "IQ2_XS/IQ2_XXS experts: no HIP reader in this tree (CUDA only)");
-+        return 0.0f;
-+    }
-+#else
-+    else if constexpr (type == GGML_TYPE_IQ2_XS) return vec_dot_iq2_xs_q8_1(v, y, kbx, iqs);
-+    else if constexpr (type == GGML_TYPE_IQ2_XXS) return vec_dot_iq2_xxs_q8_1(v, y, kbx, iqs);
- #endif
-     else return 0.0f;
- }
-@@ -170,6 +181,8 @@ template <ggml_type type> constexpr int vdr_of() {
-     else if constexpr (type == GGML_TYPE_IQ4_XS) return VDR_IQ4_XS_Q8_1_MMVQ;
-     else if constexpr (type == GGML_TYPE_IQ3_S) return VDR_IQ3_S_Q8_1_MMVQ;
-     else if constexpr (type == GGML_TYPE_IQ3_XXS) return VDR_IQ3_XXS_Q8_1_MMVQ;
-+    else if constexpr (type == GGML_TYPE_IQ2_XS) return VDR_IQ2_XS_Q8_1_MMVQ;
-+    else if constexpr (type == GGML_TYPE_IQ2_XXS) return VDR_IQ2_XXS_Q8_1_MMVQ;
-     else return VDR_IQ2_S_Q8_1_MMVQ;
- }
- 
-@@ -2195,6 +2208,10 @@ void moe_mm(bool down, const DW& A, size_t sa, const Job* jobs, const int* njobs
-         case T_IQ3_S: moe_launch<GGML_TYPE_IQ3_S>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
-         case T_IQ3_XXS: moe_launch<GGML_TYPE_IQ3_XXS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
-         case T_IQ2_S: moe_launch<GGML_TYPE_IQ2_S>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
-+#ifndef FNX_HIP
-+        case T_IQ2_XS: moe_launch<GGML_TYPE_IQ2_XS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
-+        case T_IQ2_XXS: moe_launch<GGML_TYPE_IQ2_XXS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
-+#endif
-         default: throw std::runtime_error("moe: expert type " + std::to_string(A.type) + " not handled");
-     }
-     ck_launch(down ? "moe_down" : "moe_gate_up");
-@@ -2243,6 +2260,10 @@ void moe_gate_up(const DW& A, size_t sa, const Job* jobs, const int* njobs, int
-         case T_IQ3_S: gu_sd_launch<GGML_TYPE_IQ3_S>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
-         case T_IQ3_XXS: gu_sd_launch<GGML_TYPE_IQ3_XXS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
-         case T_IQ2_S: gu_sd_launch<GGML_TYPE_IQ2_S>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
-+#ifndef FNX_HIP
-+        case T_IQ2_XS: gu_sd_launch<GGML_TYPE_IQ2_XS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
-+        case T_IQ2_XXS: gu_sd_launch<GGML_TYPE_IQ2_XXS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
-+#endif
-         default: throw std::runtime_error("moe_gate_up: the shared expert rides in the launch of expert type " + std::to_string(A.type) + " only for the types moe_mm handles");
-     }
-     ck_launch("moe_gate_up (with the shared expert)");
-@@ -2270,6 +2291,10 @@ void moe_mm_big(bool down, const DW& A, size_t sa, const BigJob* jobs, const int
-         case T_IQ3_S: moe_launch_big<GGML_TYPE_IQ3_S>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
-         case T_IQ3_XXS: moe_launch_big<GGML_TYPE_IQ3_XXS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
-         case T_IQ2_S: moe_launch_big<GGML_TYPE_IQ2_S>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
-+#ifndef FNX_HIP
-+        case T_IQ2_XS: moe_launch_big<GGML_TYPE_IQ2_XS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
-+        case T_IQ2_XXS: moe_launch_big<GGML_TYPE_IQ2_XXS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
-+#endif
-         default: throw std::runtime_error("moe: expert type " + std::to_string(A.type) + " not handled");
-     }
-     ck_launch(down ? "moe_down (big jobs)" : "moe_gate_up (big jobs)");
 diff --git a/src/split/src/model.cpp b/src/split/src/model.cpp
-index 46f6df72..bc76043c 100644
+index b5dc85450..01d3a6936 100644
 --- a/src/split/src/model.cpp
 +++ b/src/split/src/model.cpp
-@@ -5,9 +5,9 @@
+@@ -6,9 +6,9 @@
  #include "rope_gguf.hpp"
  
  #include "store.hpp"
@@ -410,7 +346,7 @@ index 46f6df72..bc76043c 100644
  #endif
  
  #include <cuda_runtime.h>
-@@ -144,6 +144,27 @@ void check_cards() {
+@@ -145,6 +145,27 @@ void check_cards() {
          for (const std::string& line : d.lines) std::fprintf(stderr, "fnx: %s\n", line.c_str());
          if (!d.ok) throw std::runtime_error("the kernel self-test failed on " + std::string(prop.gcnArchName).substr(0, std::string(prop.gcnArchName).find(':')) + ", the split engine does not run on this card");
      }
@@ -438,7 +374,7 @@ index 46f6df72..bc76043c 100644
  #endif
  }
  
-@@ -865,7 +886,7 @@ void load_card(Stager& st, CardW& c, const std::vector<std::vector<char>>& resid
+@@ -848,7 +869,7 @@ void load_card(Stager& st, CardW& c, const std::vector<std::vector<char>>& resid
          w.down_e = up.expert_cols(L(l, "ffn_down_exps.weight"), c.ff0 / 32, c.ff1 / 32, w.down_e_stride, hd);
          w.sh_gu = up.dense(up.rows2(L(l, "ffn_gate_shexp.weight"), range(c.ff0, c.ff1), L(l, "ffn_up_shexp.weight"), range(c.ff0, c.ff1)));
          w.sh_down = up.dense(up.cols(L(l, "ffn_down_shexp.weight"), range(c.ff0 / 32, c.ff1 / 32)));
@@ -447,16 +383,16 @@ index 46f6df72..bc76043c 100644
          if (l == PLE_LAYER) {
              const Tensor& pk = L(l, "ple_key.weight");
              const Tensor& pv = L(l, "ple_value.weight");
-@@ -1241,7 +1262,7 @@ Mtp::~Mtp() { free_mtp_cards(cards); }
+@@ -1224,7 +1245,7 @@ Mtp::~Mtp() { free_mtp_cards(cards); }
  // the cards (the app's rule, strata_control/split_engine.py, refuses it earlier; this is the same check for a start that skipped the rule). The
  // server then starts the normal layer split. Q2_0 is not listed: the Gguf has already repacked it to Q4_0.
  static void check_supported(const Gguf& g) {
 -    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S};
-+    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S, T_IQ2_XS, T_IQ2_XXS};
++    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S};   // IQ2_XS/IQ2_XXS not here: 0.1.60 moved the split engine onto its own src/qdot.cuh, which has no vec_dot_iq2_xs/xxs (moe_mm would throw 'expert type 17 not handled' mid-load)
      for (const auto& kv : g.tensors()) {
          const std::string& n = kv.first;
          if (n.find("_exps.weight") == std::string::npos || n.find("shexp") != std::string::npos) continue;
-@@ -1457,8 +1478,12 @@ Model::Model(const std::string& path, Load how, Store* store, const std::string*
+@@ -1443,8 +1464,12 @@ Model::Model(const std::string& path, Load how, Store* store, const std::string*
              }
          });
      for (auto& t : th) t.join();
@@ -471,7 +407,7 @@ index 46f6df72..bc76043c 100644
      // the disk rate only when the disk gave nearly all of it (tools/lab.sh estimates its next cold loads from it)
      const double disk = st.disk_bytes() / 1e9, cache = st.cache_bytes() / 1e9;
      char rate[64] = "";
-@@ -1535,8 +1560,12 @@ void each_card(std::vector<CardW>& cards, F f) {
+@@ -1521,8 +1546,12 @@ void each_card(std::vector<CardW>& cards, F f) {
              } catch (const std::exception& e) { errs[c] = e.what(); }
          });
      for (auto& t : th) t.join();
@@ -486,7 +422,7 @@ index 46f6df72..bc76043c 100644
  }
  }  // namespace
  
-@@ -1609,7 +1638,7 @@ void card_fields(CardW& c, F f) {
+@@ -1595,7 +1624,7 @@ void card_fields(CardW& c, F f) {
          f(c.ple_norm_query), f(c.ple_norm_conv), f(c.ple_conv), f(c.bytes), f(c.host_bytes);
  }
  #if !FNX_27B   // the 27B has no holder (plain loads only)
@@ -496,7 +432,7 @@ index 46f6df72..bc76043c 100644
  // every address load_card stores, in a card and in a layer: a worker moves them to where it mapped the holder's memory
  template <typename F>
 diff --git a/src/split/src/model.hpp b/src/split/src/model.hpp
-index b41038cc..fe0f9691 100644
+index b41038ccb..fe0f96916 100644
 --- a/src/split/src/model.hpp
 +++ b/src/split/src/model.hpp
 @@ -8,6 +8,7 @@
@@ -517,7 +453,7 @@ index b41038cc..fe0f9691 100644
      int n_slots = 0;                     // all pools'
      int n_pools = 0;
 diff --git a/src/split/src/selftest.hpp b/src/split/src/selftest.hpp
-index e0a73317..7353076e 100644
+index e0a73317c..7353076ec 100644
 --- a/src/split/src/selftest.hpp
 +++ b/src/split/src/selftest.hpp
 @@ -1,7 +1,9 @@
@@ -532,7 +468,7 @@ index e0a73317..7353076e 100644
  // runs the tests on device dev: "" when they all passed (covered: what ran, for the pass line), else the first failure in a few words
  std::string selftest_card(int dev, std::string& covered);
 diff --git a/src/split/src/tensor_convert.hpp b/src/split/src/tensor_convert.hpp
-index 6693c7a6..847500a2 100644
+index 6693c7a67..847500a25 100644
 --- a/src/split/src/tensor_convert.hpp
 +++ b/src/split/src/tensor_convert.hpp
 @@ -16,6 +16,7 @@
@@ -595,7 +531,7 @@ index 6693c7a6..847500a2 100644
              const uint8_t* p = src + b * 144;
 diff --git a/src/split/tools/arch_caps_test.cpp b/src/split/tools/arch_caps_test.cpp
 new file mode 100644
-index 00000000..fa7dccfe
+index 000000000..fa7dccfe3
 --- /dev/null
 +++ b/src/split/tools/arch_caps_test.cpp
 @@ -0,0 +1,81 @@
@@ -681,7 +617,7 @@ index 00000000..fa7dccfe
 +    return 0;
 +}
 diff --git a/src/split/tools/selftest_main.cpp b/src/split/tools/selftest_main.cpp
-index 0288e520..9e8c2096 100644
+index 0288e5203..9e8c20966 100644
 --- a/src/split/tools/selftest_main.cpp
 +++ b/src/split/tools/selftest_main.cpp
 @@ -1,7 +1,11 @@
@@ -727,7 +663,7 @@ index 0288e520..9e8c2096 100644
      const auto t0 = std::chrono::steady_clock::now();
      const std::string bad = fnx::selftest_card(dev, covered);
 diff --git a/strata_control/split_engine.py b/strata_control/split_engine.py
-index 451567ed..65e08c0d 100644
+index b395b7faa..f0b8b032c 100644
 --- a/strata_control/split_engine.py
 +++ b/strata_control/split_engine.py
 @@ -12,7 +12,7 @@ has actually been run:
@@ -811,7 +747,15 @@ index 451567ed..65e08c0d 100644
  # What a card must have FREE, not just own: other programs on a shared box or a desktop hold part of it (srv118, 2 x RTX PRO 6000 held to 8 GB free: the plan still
  # said "all-cards split" and would have fetched the 5.2 GB draft layer). The fit counts free memory minus the engine's own default reserve (--vram-reserve-mib 700,
  # strata_control.drafting.SLOT_RESERVE_MIB); a card whose free memory is not known is counted by its size, as before.
-@@ -188,6 +227,35 @@ def scan_model(first_shard: str | pathlib.Path) -> ModelFacts:
+@@ -128,6 +167,7 @@ class Decision:
+     untested: list[str] = dataclasses.field(default_factory=list)   # what about this setup nobody has run
+     need_vram_gib: float = 0.0
+     need_ram_gib: float = 0.0
++    host_experts_gib: float = 0.0   # routed experts the plan parks in host RAM (split_config writes it into the engine's env)
+     quiet: bool = False             # auto mode and a "no": the launch says nothing and starts the normal layer split
+     arch: str = ""                  # the cards' architecture ("sm_86", "gfx1201"); empty when no card was probed (the run manifest records it)
+     routed_types: tuple = ()        # the model's routed-expert types, sorted (the run manifest records them)
+@@ -188,6 +228,35 @@ def scan_model(first_shard: str | pathlib.Path) -> ModelFacts:
      return ModelFacts(routed_types, routed_bytes, embd_type, shexp, embd_ram, layers, experts, ple_type, output_type)
  
  
@@ -847,7 +791,7 @@ index 451567ed..65e08c0d 100644
  def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: float, ram_available_gib: float, model: ModelFacts,
             context: int = TESTED_CONTEXT, allow_untested: bool = False, cache_mib: int = CONVERSATION_CACHE_MIB) -> Decision:
      """Whether the all-cards split engine runs this launch, with plain reasons when not."""
-@@ -207,7 +275,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -207,7 +276,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
          if len({c.vendor for c in cards}) != 1:
              why.append("the cards are of different makes")
          if len({(c.name, c.vram_mib) for c in cards}) != 1:
@@ -861,7 +805,7 @@ index 451567ed..65e08c0d 100644
          if make == "nvidia" and not all(c.cc >= 70 for c in cards):
              why.append("a card is too old for it")
          if make == "amd" and not all(c.arch_name in BUILT_ARCHS["amd"] for c in cards):
-@@ -223,7 +296,7 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -223,7 +297,7 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
              why.append(f"it has only been run on {ran} cards, not {n}")
      if cards and not all(c.arch_name in tested for c in cards):
          if allow_untested:
@@ -870,7 +814,7 @@ index 451567ed..65e08c0d 100644
          else:
              ran = "/".join(tested) if tested else "no"
              why.append(f"it has only been run on {ran} cards, not {cards[0].arch_name}")
-@@ -242,16 +315,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -242,16 +316,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
      if model.embd_type not in readable:
          why.append(f"the token embeddings are {model.embd_type}, it needs Q8_0" if not converts else
                     f"the token embeddings are {model.embd_type}, which it cannot convert to Q8_0")
@@ -894,9 +838,38 @@ index 451567ed..65e08c0d 100644
      if cards and n >= 2 and min(c.room_mib for c in cards) / 1024 < need_vram:
          has = f"{min(c.room_mib for c in cards) / 1024:.0f} GiB" + (" free" if any(c.free_mib is not None for c in cards) else "")   # free memory when it was read, else the size
          why.append(f"all the experts do not fit in the cards' memory (each card needs about {need_vram:.0f} GiB, has {has})")
+@@ -259,8 +336,8 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+         why.append(f"there is not enough free RAM (about {need_ram + RAM_SPARE_GIB:.0f} GiB needed, {ram_available_gib:.0f} GiB free)")
+     facts = dict(arch="/".join(archs), routed_types=tuple(sorted(model.routed_types)))
+     if why:
+-        return Decision(False, why, n, untested, need_vram, need_ram, **facts)
+-    return Decision(True, [], n, untested, need_vram, need_ram, **facts)
++        return Decision(False, why, n, untested, need_vram, need_ram, host_experts, **facts)
++    return Decision(True, [], n, untested, need_vram, need_ram, host_experts, **facts)
+ 
+ 
+ def split_config(base: dict, decision: Decision, *, exe: str, native: str, mtp_dir: str | None, draft_vocab: str, context: int,
+@@ -278,8 +355,15 @@ def split_config(base: dict, decision: Decision, *, exe: str, native: str, mtp_d
+                    "--spec", "6", "--lookup", "15", "--conversation-cache-mib", str(cache_mib), "--batch", str(min(MAX_LANES, max(lanes, 1)))]
+     if vision:
+         cfg["args"].append("--vision")
+-    # every expert in the cards' memory, no expert cache, no arena: the engine reads these two at start
+-    cfg["env"] = {**(base.get("env") or {}), "FNX_ARENA": "0", "FNX_EXPERT_RAM_GIB": "off"}
++    # the engine reads these two at start: the arena, and how much of the routed experts sits in host RAM. They have to
++    # say what the memory rule counted (Decision.host_experts_gib): with FNX_ARENA=0 the engine has no rescue at all —
++    # the "VRAM short ... more of the coldest experts to RAM" rounds sit inside `if (m.arena)` in src/split/src/engine.cu —
++    # so a plan that counts parked experts and then writes "off" OOMs in the prefill (2gb, 4 x 16 GiB: 46,6 GiB of experts,
++    # 15,3 GiB free a card: cudaMalloc of 508 MiB on card 0 failed with 332 MiB free). Only a rig whose experts really
++    # all fit in a card gets "no arena, no expert in host RAM".
++    host = decision.host_experts_gib
++    cfg["env"] = ({**(base.get("env") or {}), "FNX_ARENA": "0", "FNX_EXPERT_RAM_GIB": "off"} if host <= 0 else
++                  {**(base.get("env") or {}), "FNX_ARENA": "1", "FNX_EXPERT_RAM_GIB": f"{host:.1f}"})
+     cfg["split_fallback"] = {k: base[k] for k in ("exe", "args", "env", "layer_split", "replicas", "user_args", "drafting", "cwd") if k in base}
+     # The split engine runs the model's own draft layer (the MTP) and nothing else. Saying so in the config ("drafting": "mtp") keeps serve/server.py's
+     # drafter step, which resolves Auto to DFlash2 where the engine has it, from adding DFlash2 flags to the split engine's arguments (it would refuse them
 diff --git a/tests/split/test_arch_caps_parity.py b/tests/split/test_arch_caps_parity.py
 new file mode 100644
-index 00000000..659d3665
+index 000000000..659d3665f
 --- /dev/null
 +++ b/tests/split/test_arch_caps_parity.py
 @@ -0,0 +1,70 @@
@@ -970,3 +943,49 @@ index 00000000..659d3665
 +
 +if __name__ == "__main__":
 +    sys.exit(main())
+diff --git a/tests/split/test_split_engine.py b/tests/split/test_split_engine.py
+index 226631a22..ba5c1268a 100644
+--- a/tests/split/test_split_engine.py
++++ b/tests/split/test_split_engine.py
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import os
+ import re
+ import unittest
+ from pathlib import Path
+@@ -158,8 +159,9 @@ class Config(unittest.TestCase):
+         self.assertEqual(cfg["gpu"], [0, 1])
+         self.assertIn("--vision", cfg["args"])
+         self.assertEqual(cfg["args"][cfg["args"].index("--batch") + 1], "6")
+-        self.assertEqual(cfg["env"]["FNX_ARENA"], "0")
+-        self.assertEqual(cfg["env"]["FNX_EXPERT_RAM_GIB"], "off")
++        # the fit counts 3 GiB of the experts in host RAM (expert_ram_gib's default) — the engine has to be told the same
++        self.assertEqual(cfg["env"]["FNX_ARENA"], "1")
++        self.assertEqual(cfg["env"]["FNX_EXPERT_RAM_GIB"], "3.0")
+         self.assertEqual(cfg["env"]["STRATA_X"], "1")
+         self.assertNotIn("layer_split", cfg)
+         fb = cfg["split_fallback"]
+@@ -168,6 +170,21 @@ class Config(unittest.TestCase):
+         self.assertEqual(fb["layer_split"], "auto")
+         self.assertEqual(self.base()["args"], ["--pack", "p", "--native", "m.gguf", "--layer-split", "auto"])   # the base is not changed
+ 
++    def test_the_written_env_says_what_the_memory_rule_counted(self):
++        # The engine's rescue rounds ("VRAM short ... more of the coldest experts to RAM") only run with the arena on:
++        # they sit inside `if (m.arena)` in src/split/src/engine.cu. A config that counts parked experts in the fit and
++        # then writes "off" + arena off OOMs in the prefill (2gb, 4 x 16 GiB: cudaMalloc of 508 MiB on card 0, 332 MiB free).
++        run = lambda: S.split_config(self.base(), decide(), exe="/e/s", native="/m/1.gguf", mtp_dir="/d",
++                                     draft_vocab="/v", context=131072, lanes=6, vision=False)
++        self.assertEqual(run()["env"]["FNX_EXPERT_RAM_GIB"], "3.0")
++        self.assertEqual(run()["env"]["FNX_ARENA"], "1")
++        os.environ["FNX_EXPERT_RAM_GIB"] = "off"          # a rig whose experts all fit in a card: nothing parked, no arena
++        try:
++            self.assertEqual(run()["env"]["FNX_EXPERT_RAM_GIB"], "off")
++            self.assertEqual(run()["env"]["FNX_ARENA"], "0")
++        finally:
++            os.environ.pop("FNX_EXPERT_RAM_GIB", None)
++
+     def test_no_config_for_a_refusal(self):
+         with self.assertRaises(ValueError):
+             S.split_config(self.base(), decide(enabled=False), exe="e", native="n", mtp_dir="m", draft_vocab="v", context=1)
