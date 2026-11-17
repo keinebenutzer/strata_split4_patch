@@ -331,8 +331,62 @@ index 000000000..c21fbce90
 +};
 +}  // namespace conv
 +}  // namespace fnx
+diff --git a/src/split/src/kernels.cu b/src/split/src/kernels.cu
+index 36f8d3dc0..05db962b2 100644
+--- a/src/split/src/kernels.cu
++++ b/src/split/src/kernels.cu
+@@ -137,6 +137,13 @@ template <GgmlType type> __device__ __forceinline__ float vdot(const void* v, co
+     else if constexpr (type == T_IQ2_S) return fnx_vec_dot_iq2_s_q8_1(v, y, kbx, iqs);
+ #else
+     else if constexpr (type == T_IQ2_S) return vec_dot_iq2_s_q8_1(v, y, kbx, iqs);
++#endif
++#if FNX_HIP
++    // iqdot_hip.cuh carries no IQ2_XS/IQ2_XXS variant: a HIP build must never route these experts (delta4, CUDA only)
++    else if constexpr (type == T_IQ2_XS || type == T_IQ2_XXS) static_assert(type != T_IQ2_XS, "IQ2_XS/IQ2_XXS dots: CUDA only in this tree");
++#else
++    else if constexpr (type == T_IQ2_XS) return vec_dot_iq2_xs_q8_1(v, y, kbx, iqs);
++    else if constexpr (type == T_IQ2_XXS) return vec_dot_iq2_xxs_q8_1(v, y, kbx, iqs);
+ #endif
+     else return 0.0f;
+ }
+@@ -151,6 +158,8 @@ template <GgmlType type> constexpr int vdr_of() {
+     else if constexpr (type == T_IQ4_XS) return VDR_IQ4_XS;
+     else if constexpr (type == T_IQ3_S) return VDR_IQ3_S;
+     else if constexpr (type == T_IQ3_XXS) return VDR_IQ3_XXS;
++    else if constexpr (type == T_IQ2_XS) return VDR_IQ2_XS;
++    else if constexpr (type == T_IQ2_XXS) return VDR_IQ2_XXS;
+     else return VDR_IQ2_S;
+ }
+ 
+@@ -2176,6 +2185,8 @@ void moe_mm(bool down, const DW& A, size_t sa, const Job* jobs, const int* njobs
+         case T_IQ3_S: moe_launch<T_IQ3_S>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
+         case T_IQ3_XXS: moe_launch<T_IQ3_XXS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
+         case T_IQ2_S: moe_launch<T_IQ2_S>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
++        case T_IQ2_XS: moe_launch<T_IQ2_XS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
++        case T_IQ2_XXS: moe_launch<T_IQ2_XXS>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T); break;
+         default: throw std::runtime_error("moe: expert type " + std::to_string(A.type) + " not handled");
+     }
+     ck_launch(down ? "moe_down" : "moe_gate_up");
+@@ -2224,6 +2235,8 @@ void moe_gate_up(const DW& A, size_t sa, const Job* jobs, const int* njobs, int
+         case T_IQ3_S: gu_sd_launch<T_IQ3_S>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
+         case T_IQ3_XXS: gu_sd_launch<T_IQ3_XXS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
+         case T_IQ2_S: gu_sd_launch<T_IQ2_S>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
++        case T_IQ2_XS: gu_sd_launch<T_IQ2_XS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
++        case T_IQ2_XXS: gu_sd_launch<T_IQ2_XXS>(T, w, jobs, njobs, njobs_max, y, gu, s, sd); break;
+         default: throw std::runtime_error("moe_gate_up: the shared expert rides in the launch of expert type " + std::to_string(A.type) + " only for the types moe_mm handles");
+     }
+     ck_launch("moe_gate_up (with the shared expert)");
+@@ -2251,6 +2264,8 @@ void moe_mm_big(bool down, const DW& A, size_t sa, const BigJob* jobs, const int
+         case T_IQ3_S: moe_launch_big<T_IQ3_S>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
+         case T_IQ3_XXS: moe_launch_big<T_IQ3_XXS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
+         case T_IQ2_S: moe_launch_big<T_IQ2_S>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
++        case T_IQ2_XS: moe_launch_big<T_IQ2_XS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
++        case T_IQ2_XXS: moe_launch_big<T_IQ2_XXS>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s); break;
+         default: throw std::runtime_error("moe: expert type " + std::to_string(A.type) + " not handled");
+     }
+     ck_launch(down ? "moe_down (big jobs)" : "moe_gate_up (big jobs)");
 diff --git a/src/split/src/model.cpp b/src/split/src/model.cpp
-index b5dc85450..01d3a6936 100644
+index b5dc85450..01009ebc5 100644
 --- a/src/split/src/model.cpp
 +++ b/src/split/src/model.cpp
 @@ -6,9 +6,9 @@
@@ -388,7 +442,7 @@ index b5dc85450..01d3a6936 100644
  // server then starts the normal layer split. Q2_0 is not listed: the Gguf has already repacked it to Q4_0.
  static void check_supported(const Gguf& g) {
 -    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S};
-+    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S};   // IQ2_XS/IQ2_XXS not here: 0.1.60 moved the split engine onto its own src/qdot.cuh, which has no vec_dot_iq2_xs/xxs (moe_mm would throw 'expert type 17 not handled' mid-load)
++    const uint32_t ok[] = {T_Q4_K, T_Q5_K, T_Q5_1, T_Q8_0, T_Q4_0, T_IQ4_NL, T_IQ4_XS, T_IQ3_S, T_IQ3_XXS, T_IQ2_S, T_IQ2_XS, T_IQ2_XXS};   // IQ2_XS/IQ2_XXS back in (delta4): qdot.cuh now carries their decode dots; the prompt path still needs FNX_PF_MOE_Q8=1 (no IQ2 prompt tiles)
      for (const auto& kv : g.tensors()) {
          const std::string& n = kv.first;
          if (n.find("_exps.weight") == std::string::npos || n.find("shexp") != std::string::npos) continue;
@@ -452,6 +506,103 @@ index b41038ccb..fe0f96916 100644
  struct ExpertCache {
      int n_slots = 0;                     // all pools'
      int n_pools = 0;
+diff --git a/src/split/src/qdot.cuh b/src/split/src/qdot.cuh
+index 211033cb5..5b1e9c329 100644
+--- a/src/split/src/qdot.cuh
++++ b/src/split/src/qdot.cuh
+@@ -104,10 +104,12 @@ template <> struct qtraits<T_IQ4_XS>  { static constexpr int qk = QK_K;   static
+ template <> struct qtraits<T_IQ3_S>   { static constexpr int qk = QK_K;   static constexpr int qi = QI3_S; };
+ template <> struct qtraits<T_IQ3_XXS> { static constexpr int qk = QK_K;   static constexpr int qi = QI3_XXS; };
+ template <> struct qtraits<T_IQ2_S>   { static constexpr int qk = QK_K;   static constexpr int qi = QI2_S; };
++template <> struct qtraits<T_IQ2_XS>  { static constexpr int qk = QK_K;   static constexpr int qi = QI2_XS; };
++template <> struct qtraits<T_IQ2_XXS> { static constexpr int qk = QK_K;   static constexpr int qi = QI2_XXS; };
+ 
+ // VDR = vec dot ratio: contiguous ints one thread handles per call in the decode (MMVQ) kernels
+ constexpr int VDR_Q4_0 = 2, VDR_Q5_1 = 2, VDR_Q8_0 = 2, VDR_Q4_K = 2, VDR_Q5_K = 2, VDR_Q6_K = 1, VDR_IQ4_NL = 2, VDR_IQ4_XS = 4,
+-              VDR_IQ3_S = 2, VDR_IQ3_XXS = 2, VDR_IQ2_S = 2;
++              VDR_IQ3_S = 2, VDR_IQ3_XXS = 2, VDR_IQ2_S = 2, VDR_IQ2_XS = 2, VDR_IQ2_XXS = 2;
+ 
+ // ---------------------------------------------------------------- helpers (vecdotq.cuh)
+ static __device__ __forceinline__ int get_int_b2(const void * x, const int & i32) {
+@@ -495,6 +497,78 @@ static __device__ __forceinline__ float vec_dot_q6_K_q8_1(
+     return fnx::vec_dot_q6_K_q8_1_impl_mmvq(vl, vh, u, scales, bq6_K->d, d8);
+ }
+ 
++// IQ2_XXS / IQ2_XS (delta4, 17.11.2026): upstream text from vecdotq.cuh, only ggml_cuda_dp4a -> qd_dp4a. The productive 2gb pack carries
++// IQ2_XS/IQ2_XXS routed experts; without these two dots model.cpp's check_supported refuses the whole model.
++static __device__ __forceinline__ float vec_dot_iq2_xxs_q8_1(
++    const void * __restrict__ vbq, const block_q8_1 * __restrict__ bq8_1, const int & kbx, const int & iqs) {
++
++    const block_iq2_xxs * bq2 = (const block_iq2_xxs *) vbq + kbx;
++
++    const int q2 = get_int_b2(bq2->qs, iqs);
++    const uint8_t * aux8 = (const uint8_t *) &q2;
++    const uint32_t aux32 = get_int_b2(bq2->qs, iqs + 1);
++
++    int sumi = 0;
++#pragma unroll
++    for (int k0 = 0; k0 < 8; k0 += 2) {
++        const uint2 grid_pos = ((const uint2*)iq2xxs_grid)[aux8[k0/2]];
++        const uint32_t signs = unpack_ksigns(aux32 >> (7 * k0 / 2));
++
++        const int signs0 = __vcmpne4(signs & 0x08040201, 0);
++        const int grid0 = __vsub4(grid_pos.x ^ signs0, signs0);
++        const int u0 = get_int_b4(bq8_1[iqs/2].qs, k0 + 0);
++        sumi = qd_dp4a(grid0, u0, sumi);
++
++        const int signs1 = __vcmpne4(signs & 0x80402010, 0);
++        const int grid1 = __vsub4(grid_pos.y ^ signs1, signs1);
++        const int u1 = get_int_b4(bq8_1[iqs/2].qs, k0 + 1);
++        sumi = qd_dp4a(grid1, u1, sumi);
++    }
++
++    const int ls = aux32 >> 27 | 1; // (scale * 2 + 1)
++    sumi = sumi * ls / 8;           // (sumi * scale + sumi / 2) / 4
++    const float d = __half2float(bq2->d) * __low2float(bq8_1[iqs/2].ds);
++    return d * sumi;
++}
++
++static __device__ __forceinline__ float vec_dot_iq2_xs_q8_1(
++    const void * __restrict__ vbq, const block_q8_1 * __restrict__ bq8_1, const int & kbx, const int & iqs) {
++
++    const block_iq2_xs * bq2 = (const block_iq2_xs *) vbq + kbx;
++
++    const int2 q2_packed = make_int2(get_int_b2(bq2->qs, iqs + 0), get_int_b2(bq2->qs, iqs + 1));
++    const uint16_t * q2 = (const uint16_t *) &q2_packed;
++    const int ls0 = bq2->scales[iqs/2] & 0x0F;
++    const int ls1 = bq2->scales[iqs/2] >> 4;
++
++    int sumi0 = 0;
++    int sumi1 = 0;
++#pragma unroll
++    for (int l0 = 0; l0 < 8; l0 += 2) {
++        const uint2 grid_pos = ((const uint2*)iq2xs_grid)[q2[l0/2] & 0x1FF];
++        const uint32_t signs = unpack_ksigns(q2[l0/2] >> 9);
++
++        const int signs0 = __vcmpne4(signs & 0x08040201, 0);
++        const int grid_l = __vsub4(grid_pos.x ^ signs0, signs0);
++        const int u0 = get_int_b4(bq8_1[iqs/2].qs, l0 + 0);
++
++        const int signs1 = __vcmpne4(signs & 0x80402010, 0);
++        const int grid_h = __vsub4(grid_pos.y ^ signs1, signs1);
++        const int u1 = get_int_b4(bq8_1[iqs/2].qs, l0 + 1);
++
++        if (l0 < 4) {
++            sumi0 = qd_dp4a(grid_l, u0, sumi0);
++            sumi0 = qd_dp4a(grid_h, u1, sumi0);
++        } else {
++            sumi1 = qd_dp4a(grid_l, u0, sumi1);
++            sumi1 = qd_dp4a(grid_h, u1, sumi1);
++        }
++    }
++    const int sumi = (sumi0*ls0 + sumi1*ls1 + (sumi0 + sumi1)/2)/4;
++    const float d = __half2float(bq2->d) * __low2float(bq8_1[iqs/2].ds);
++    return d * sumi;
++}
++
+ // The three i-quant dots below are the CUDA ones (__vcmpne4 / __vsub4 sign expansion); a HIP build runs iqdot_hip.cuh's fnx_ variants
+ // instead and compiles these only as tools/iqdot_test.cu's reference.
+ static __device__ __forceinline__ float vec_dot_iq2_s_q8_1(
 diff --git a/src/split/src/selftest.hpp b/src/split/src/selftest.hpp
 index e0a73317c..7353076ec 100644
 --- a/src/split/src/selftest.hpp
@@ -616,6 +767,28 @@ index 000000000..fa7dccfe3
 +                (int) published.size(), floats(32), floats(16));
 +    return 0;
 +}
+diff --git a/src/split/tools/qdot_test.cu b/src/split/tools/qdot_test.cu
+index e4cfcb2b2..1037cc52f 100644
+--- a/src/split/tools/qdot_test.cu
++++ b/src/split/tools/qdot_test.cu
+@@ -60,6 +60,8 @@ FNX_QD_PAIR(T_IQ4_XS, vec_dot_iq4_xs_q8_1, VDR_IQ4_XS_Q8_1_MMVQ)
+ FNX_QD_PAIR(T_IQ3_S, vec_dot_iq3_s_q8_1, VDR_IQ3_S_Q8_1_MMVQ)
+ FNX_QD_PAIR(T_IQ3_XXS, vec_dot_iq3_xxs_q8_1, VDR_IQ3_XXS_Q8_1_MMVQ)
+ FNX_QD_PAIR(T_IQ2_S, vec_dot_iq2_s_q8_1, VDR_IQ2_S_Q8_1_MMVQ)
++FNX_QD_PAIR(T_IQ2_XS, vec_dot_iq2_xs_q8_1, VDR_IQ2_XS_Q8_1_MMVQ)
++FNX_QD_PAIR(T_IQ2_XXS, vec_dot_iq2_xxs_q8_1, VDR_IQ2_XXS_Q8_1_MMVQ)
+ 
+ // one thread per (weight block, lane): the call the decode kernels make (kernels.cu k_mmvq: y + kbx * (qk / QK8_1), iqs = vdr * lane)
+ template <GgmlType T>
+@@ -219,6 +221,8 @@ int main(int argc, char** argv) {
+     ok &= run<T_IQ3_S>("IQ3_S", sizeof(block_iq3_s), {0}, n, 9, VDR_IQ3_S);
+     ok &= run<T_IQ3_XXS>("IQ3_XXS", sizeof(block_iq3_xxs), {0}, n, 10, VDR_IQ3_XXS);
+     ok &= run<T_IQ2_S>("IQ2_S", sizeof(block_iq2_s), {0}, n, 11, VDR_IQ2_S);
++    ok &= run<T_IQ2_XS>("IQ2_XS", sizeof(block_iq2_xs), {0}, n, 12, VDR_IQ2_XS);
++    ok &= run<T_IQ2_XXS>("IQ2_XXS", sizeof(block_iq2_xxs), {0}, n, 13, VDR_IQ2_XXS);
+     std::printf(ok ? "qdot_test: PASS\n" : "qdot_test: FAIL\n");
+     return ok ? 0 : 1;
+ }
 diff --git a/src/split/tools/selftest_main.cpp b/src/split/tools/selftest_main.cpp
 index 0288e5203..9e8c20966 100644
 --- a/src/split/tools/selftest_main.cpp

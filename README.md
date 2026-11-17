@@ -68,13 +68,15 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 * **Upstream hat die eigenen Punktkerne des Split-Engine-Decode ersetzt:** `src/split/src/qdot.cuh`
   (Commit `58414f3ec`, „split: own decode dots, no ggml-cuda header in the engine“). Der Typ-Enum heißt jetzt
   `GgmlType` mit `T_*`, und es gibt **keine** `vec_dot_iq2_xs_q8_1` / `vec_dot_iq2_xxs_q8_1`.
-* **Deshalb ist IQ2_XS/IQ2_XXS aus dem Patch gefallen.** Unser alter Schnitt hatte diese beiden Experten-Typen
-  in die Akzeptanzliste und in die Dispatch-Listen gehoben. Ohne die Kerne würde ein IQ2-Pack zwar geladen,
-  aber `moe_mm` / `wmoe_gate_up` / `moe_mm_big` würfen mitten im Laden „expert type 17 not handled“.
-  Der neue Schnitt lehnt IQ2_XS/IQ2_XXS wieder früh und mit Klartext ab. Die Typgrößen in `gguf.cpp` bleiben
-  (der Header-Leser braucht sie). Wer IQ2-Experten auf vier Karten fahren will, braucht zuerst einen
-  IQ2_XS/IQ2_XXS-Punktkern in `qdot.cuh` — das ist ein eigener Auftrag, kein Nachzug.
-  **Betroffen ist der produktive Stand auf 2gb nicht:** das Pack dort ist IQ3_XXS.
+* **Deshalb war IQ2_XS/IQ2_XXS aus dem Patch gefallen — und das war ein Irrtum (17.11.2026).** Der Glaube
+  „das Pack auf 2gb ist IQ3_XXS, also betrifft es uns nicht“ stimmte nicht: das Pack heißt so, aber seine
+  gerouteten Experten sind gemischt und führen 20× IQ2_XS und 18× IQ2_XXS. Der erste Produktivstart des
+  neuen Schnitts auf 2gb kippte genau dort (`blk.0.ffn_gate_exps.weight is ggml type 17`), serve fiel auf
+  den Layer-Split zurück. **Nachzug (delta4, Commit `597807380`):** `qdot.cuh` führt `vec_dot_iq2_xs_q8_1`
+  und `vec_dot_iq2_xxs_q8_1` als Upstream-Text aus `vecdotq.cuh` (nur `ggml_cuda_dp4a` → `qd_dp4a`),
+  Dispatch in `kernels.cu` (vdot_of/vdr_of, alle drei MoE-Schalter), Annahme zurück in `model.cpp`.
+  Bit-Identität gegen `vecdotq.cuh` im `qdot_test` (13 Formate). CUDA only; ein HIP-Bau weist die Typen
+  per `static_assert` ab. Prompt-Pfad weiter über `FNX_PF_MOE_Q8=1` (keine IQ2-Prompt-Kacheln).
 * Der Rest des Patches ist unverändert durchgekommen (EC_POOLS 4→8, CardW 1024, `FNX_EXPERT_RAM_GIB`,
   Q2_0-Shared-Expert-Schutz, Fehlerbericht aller Karten, IQ3_S-Umwandlung, arch_caps-Tabelle, `arch_note`,
   delta3). Upstream hat inzwischen selbst `T_IQ2_XXS`/`T_IQ2_XS` im Enum und einen `memlock_test` —
