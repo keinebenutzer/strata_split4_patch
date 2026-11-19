@@ -102,6 +102,18 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Was bewiesen ist und was nicht
 
+* **bewiesen (19.11.2026, Schnitt auf `58ee32277` = v0.2.16 / Engine 0.1.62, Sandbox 1× A4000 sm_86,
+  CUDA 12.8):** Zyklus auf frischer Worktree — `check` konfliktfrei (17 Dateien), `apply`, gelegter Baum
+  **null Zeilen** von der Ast-Spitze `agent/hermes-split4-arch-0162` entfernt, `revert` sauber (0 Dateien).
+  Bau `-S engine -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRATA_BUILD_TESTS=ON
+  -DSTRATA_SPLIT_CARDS="2" -DCMAKE_CUDA_ARCHITECTURES=86`: `strata-split-2` (77 MB) und
+  `strata-split-selftest` (27 MB) fehlerfrei, Ninja-Exit 0. **Der CUDA-Selbsttest laeuft auf der Karte
+  gruen:** `device 0: NVIDIA RTX A4000 (sm_86), 48 SMs, 15.6 GiB, 99 KiB shared memory a block` /
+  `self-test PASSED in 226 ms: card 0: wmma, expert tile, dense product, dp4a, recurrent step against a
+  scalar reference`. CPU-Unit-Tests: `arch_caps` ("13 published capabilities, 32-Spalten 74372 Bytes,
+  16-Spalten 57988"), `card_check` ok, `selftest_policy` ok. Split-Python-Tests von `terminal/` aus
+  (`PYTHONPATH=. python3 -m unittest tests.split.…`): **73 gruene**, einschliesslich
+  `test_arch_caps_parity` und der vier Faelle des env-Schreibtests (delta3).
 * **bewiesen (16.11.2026, neuer Schnitt auf `c77572806`, Sandbox 1× A4000 sm_86, CUDA 12.8):** Zyklus auf
   frischer Worktree — `git apply --check` konfliktfrei (15 Dateien), `apply`, gelegter Baum **identisch** zur
   Ast-Spitze `agent/hermes-split4-arch-0161`, `revert` sauber. Bau `-DSTRATA_ENABLE_CUDA=ON
