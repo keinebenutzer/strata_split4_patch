@@ -6,8 +6,8 @@ Der Patch macht aus Stratas Split-Engine eine, die **jede Schicht auf allen Kart
 (2–4 Karten), ohne den Build an eine einzige GPU-Architektur zu binden — plus die Skripte, die sie
 auf einem Rechner zum Laufen bringen, den niemand im Voraus kennt.
 
-**Basis:** `12d491da4` = Tag **v0.2.17** (Engine **0.1.63**). Ältere Schnitte bleiben als Tags
-erhalten: `archive/split4-on-58ee32277` (v0.2.16 / Engine 0.1.62), `archive/split4-on-c77572806`
+**Basis:** `6e38f588a` = Tag **v0.2.18** (Engine **0.1.64**). Ältere Schnitte bleiben als Tags
+erhalten: `archive/split4-on-12d491da4` (v0.2.17 / Engine 0.1.63), `archive/split4-on-58ee32277` (v0.2.16 / Engine 0.1.62), `archive/split4-on-c77572806`
 (v0.2.15), `archive/split4-on-7726f80c` (0.1.59.1). Wer auf einem älteren Stand bleibt, holt sich
 den passenden Schnitt über den Tag.
 
@@ -43,7 +43,7 @@ Decode-Kernel sind unkritisch (18,0 KiB). `sm_98` gibt es nicht; reale Stufen si
 
 | Datei | was sie tut |
 |---|---|
-| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `12d491da4`, 1157 Zeilen, 19 Dateien, +660/−48) |
+| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `6e38f588a`, 19 Dateien, +660/−48) |
 | `split4/BASE.txt` | die Basis-Commit-Nummer, damit die Skripte sie nicht raten |
 | `install.sh` | Karten fragen → prüfen → anwenden → bauen → beweisen. Optionen `--nur-pruefen`, `--ohne-bau`, `--zurueck`, `--selbsttest`, `--testbau`, `--arch`, `--karten` |
 | `check_split4.py` | prüfen ohne zu ändern: Karten (nvidia-smi), Modell (GGUF), dieselbe Regel wie die Engine, plus der Bau-Befehl für diesen Rechner |
@@ -116,6 +116,9 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Was bewiesen ist und was nicht
 
+* **bewiesen (21.11.2026, Schnitt auf `6e38f588a` = v0.2.18 / Engine 0.1.64):** der Patch liegt
+  auf 0.2.18 **ohne einzigen Konflikt** (19 Dateien, +660/−48 — unverändert); Zyklus auf frischer
+  Worktree: `check` konfliktfrei, gelegter Baum null Zeilen zum Schnitt, `revert` sauber.
 * **bewiesen (20.11.2026, Schnitt auf `12d491da4` = v0.2.17 / Engine 0.1.63):** Zyklus auf frischer
   Worktree — `check` konfliktfrei (19 Dateien), `apply`, gelegter Baum **null Zeilen** vom
   Patch-Schnitt entfernt, `revert` sauber (0 Dateien). Auf einem Produktivrechner mit **4× RTX A4000
