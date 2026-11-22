@@ -221,7 +221,7 @@ index 745c7e87a..a24cb8bbc 100644
  constexpr int GCH_KQ_PER = GCH * HS / GCR_THREADS, GCH_V_PER = GCH * GCB / GCR_THREADS,
                GCH_PRE_PER = (GCH_PREP_FLOATS + GCR_THREADS - 1) / GCR_THREADS;
 diff --git a/engine/src/split/src/gguf.cpp b/engine/src/split/src/gguf.cpp
-index 1e4084603..9b37ce702 100644
+index 1e4084603..08881f460 100644
 --- a/engine/src/split/src/gguf.cpp
 +++ b/engine/src/split/src/gguf.cpp
 @@ -39,6 +39,8 @@ TypeInfo type_info(uint32_t t) {
@@ -233,7 +233,7 @@ index 1e4084603..9b37ce702 100644
          case T_IQ3_XXS: return {256, 98};
          case T_IQ3_S: return {256, 110};
          case T_IQ2_S: return {256, 82};
-@@ -146,12 +148,14 @@ void Gguf::convert_small_tensors() {
+@@ -146,12 +148,12 @@ void Gguf::convert_small_tensors() {
      std::vector<Job> jobs;
      for (auto& kv : tensors_) {
          Tensor& t = kv.second;
@@ -243,9 +243,7 @@ index 1e4084603..9b37ce702 100644
 +        const uint32_t want = conv::wanted_type(t.name);
 +        if (t.type == T_Q2_0 && want == 0xFFFFFFFFu) {   // routed experts only: the same values as Q4_0 blocks.
 +            owned_.emplace_back();                        // A shared expert in Q2_0 must NOT take this shortcut: it needs Q8_0.
-+            conv::repack_q2_0_to_q4_0(t, owned_.back());
-+            ++converted_;
-+
++            jobs.push_back({&t, 0, true, &owned_.back()});   // as a job: converted_ = jobs.size() counts it and the repack threads like the rest
              continue;
          }
 -        const uint32_t want = conv::wanted_type(t.name);
@@ -905,7 +903,7 @@ index e4fdd124e..0c5dc229d 100644
          save_routes();
      }
 diff --git a/terminal/strata_control/split_engine.py b/terminal/strata_control/split_engine.py
-index b395b7faa..f0b8b032c 100644
+index cc4db12e9..6dada7f76 100644
 --- a/terminal/strata_control/split_engine.py
 +++ b/terminal/strata_control/split_engine.py
 @@ -12,7 +12,7 @@ has actually been run:
@@ -932,7 +930,7 @@ index b395b7faa..f0b8b032c 100644
 +TESTED = {"nvidia": {"sm_86": (2, 4), "sm_120": (2,)}, "amd": {"gfx1201": (2, 3, 4)}}   # sm_86 on 4 cards: run and measured 2026-11-11 (4x RTX A4000, 106-116 tok/s)
  # the engine package's kernels (one binary per card count with a code object for each AMD architecture): any other card is refused. AMD beyond gfx1201 is EXPERIMENTAL: only an explicit
  # `--split-engine on` starts it there (never auto), and the engine runs its kernel self-test on the card before it loads the model (src/split/src/hip/selftest_policy.hpp)
- BUILT_ARCHS = {"nvidia": ("sm_86", "sm_120"), "amd": ("gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1200", "gfx1201")}
+ BUILT_ARCHS = {"nvidia": ("sm_86", "sm_120"), "amd": ("gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1200", "gfx1201")}
 @@ -62,15 +63,53 @@ MAX_CARDS = 4
  LAYERS, EXPERTS = 48, 512          # Qwen3.8-Flash-Next
  EXPERT_TYPES = {"Q4_K", "Q5_K", "Q5_1", "Q8_0", "Q4_0",           # the routed-expert kernels (decode and prompt)

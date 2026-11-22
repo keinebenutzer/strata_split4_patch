@@ -43,7 +43,7 @@ Decode-Kernel sind unkritisch (18,0 KiB). `sm_98` gibt es nicht; reale Stufen si
 
 | Datei | was sie tut |
 |---|---|
-| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `6e38f588a`, 19 Dateien, +660/−48) |
+| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `c6f6427d9`, 19 Dateien, +658/−48) |
 | `split4/BASE.txt` | die Basis-Commit-Nummer, damit die Skripte sie nicht raten |
 | `install.sh` | Karten fragen → prüfen → anwenden → bauen → beweisen. Optionen `--nur-pruefen`, `--ohne-bau`, `--zurueck`, `--selbsttest`, `--testbau`, `--arch`, `--karten` |
 | `check_split4.py` | prüfen ohne zu ändern: Karten (nvidia-smi), Modell (GGUF), dieselbe Regel wie die Engine, plus der Bau-Befehl für diesen Rechner |
@@ -116,6 +116,11 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Was bewiesen ist und was nicht
 
+* **bewiesen (22.11.2026, Schnitt auf `c6f6427d9` = v0.2.19 / Engine 0.1.65):** Zyklus auf frischer
+  Worktree — `check` konfliktfrei, `apply` (19 Dateien), `revert` sauber (0 Dateien). Auf dem
+  Produktivrechner **4× RTX A4000 sm_86** gebaut und gefahren: `strata-split-4` mit 262144 Kontext,
+  134–139 tok/s Decode im Dauerbetrieb. Der Schnitt enthält gegenüber 0.2.18 die Q2_0-Repack-Korrektur
+  in `gguf.cpp` (Repack läuft als Job, damit Zählung und Threads stimmen).
 * **bewiesen (21.11.2026, Schnitt auf `6e38f588a` = v0.2.18 / Engine 0.1.64):** der Patch liegt
   auf 0.2.18 **ohne einzigen Konflikt** (19 Dateien, +660/−48 — unverändert); Zyklus auf frischer
   Worktree: `check` konfliktfrei, gelegter Baum null Zeilen zum Schnitt, `revert` sauber.
