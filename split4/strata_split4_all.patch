@@ -905,7 +905,7 @@ index e4fdd124e..0c5dc229d 100644
          save_routes();
      }
 diff --git a/terminal/strata_control/split_engine.py b/terminal/strata_control/split_engine.py
-index b395b7faa..f0b8b032c 100644
+index cc4db12e9..6dada7f76 100644
 --- a/terminal/strata_control/split_engine.py
 +++ b/terminal/strata_control/split_engine.py
 @@ -12,7 +12,7 @@ has actually been run:
@@ -932,7 +932,7 @@ index b395b7faa..f0b8b032c 100644
 +TESTED = {"nvidia": {"sm_86": (2, 4), "sm_120": (2,)}, "amd": {"gfx1201": (2, 3, 4)}}   # sm_86 on 4 cards: run and measured 2026-11-11 (4x RTX A4000, 106-116 tok/s)
  # the engine package's kernels (one binary per card count with a code object for each AMD architecture): any other card is refused. AMD beyond gfx1201 is EXPERIMENTAL: only an explicit
  # `--split-engine on` starts it there (never auto), and the engine runs its kernel self-test on the card before it loads the model (src/split/src/hip/selftest_policy.hpp)
- BUILT_ARCHS = {"nvidia": ("sm_86", "sm_120"), "amd": ("gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1200", "gfx1201")}
+ BUILT_ARCHS = {"nvidia": ("sm_86", "sm_120"), "amd": ("gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1200", "gfx1201")}
 @@ -62,15 +63,53 @@ MAX_CARDS = 4
  LAYERS, EXPERTS = 48, 512          # Qwen3.8-Flash-Next
  EXPERT_TYPES = {"Q4_K", "Q5_K", "Q5_1", "Q8_0", "Q4_0",           # the routed-expert kernels (decode and prompt)
