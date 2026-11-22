@@ -7,7 +7,7 @@
 #   ./aufraeumen.sh --baum ... --wenn-angewandt-zurueck  # Patch zuruecknehmen, wenn er im Baum liegt
 #
 # Gelöscht wird nur, was diese Skripte hinterlassen haben (build-split4*, *.configure.log, *.build.log,
-# Wegwerf-Worktrees unter .hermes-cache/). Binaries, Konfiguration und der Baum selbst bleiben in Ruhe.
+# Wegwerf-Worktrees unter .split4_aufraeumen_wt/). Binaries, Konfiguration und der Baum selbst bleiben in Ruhe.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
