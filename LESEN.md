@@ -4,7 +4,7 @@ Am einfachsten: **in den Ziel-Ordner wechseln** und das Script mit relativem Pfa
 aufrufen. Das Zielverzeichnis ist dann der aktuelle Ordner — ein zweites Wort braucht es nicht:
 
 ```bash
-cd ~/Machen/Strata
+cd ~/strata
 bash ../strata_split4_patch/apply_patch.sh check    # 1) testen
 bash ../strata_split4_patch/apply_patch.sh apply    # 2) einspielen
 bash ../strata_split4_patch/apply_patch.sh revert   # 3) zurücknehmen
@@ -14,7 +14,7 @@ Syntax immer: **zuerst der Modus** (check|apply|revert), **dann optional das Zie
 Kein `-C` wie bei git. Von jedem beliebigen Ordner aus geht auch:
 
 ```bash
-bash /pfad/zu/strata_split4_patch/apply_patch.sh check ~/Machen/Strata
+bash /pfad/zu/strata_split4_patch/apply_patch.sh check ~/strata
 ```
 
 ## 1. Testen
@@ -36,7 +36,7 @@ auf der Patch-Basis (steht im README) oder ein anderer Patch liegt uncommittet d
 ## 4. Der Ablauf vor dem Update (Regelfall)
 
 ```bash
-cd ~/Machen/Strata
+cd ~/strata
 bash ../strata_split4_patch/apply_patch.sh revert    # 1) Patch runter
 ./setup.sh --update                                  # 2) Upstream ziehen (0.2.16; vorher ./update.sh)
 bash ../strata_split4_patch/apply_patch.sh apply     # 3) Patch wieder rauf
@@ -45,10 +45,10 @@ bash ../strata_split4_patch/apply_patch.sh apply     # 3) Patch wieder rauf
 ## Bequemer: ein Durchgang für alles
 
 ```bash
-python3 ../strata_split4_patch/check_split4.py --baum ~/Machen/Strata --modell ~/Modelle/modell.gguf
-python3 ../strata_split4_patch/check_split4.py --baum ~/Machen/Strata --als-ob 75     # was wäre ein Rechner mit Turing-Karten?
-bash      ../strata_split4_patch/install.sh    --baum ~/Machen/Strata --selbsttest
-bash      ../strata_split4_patch/aufraeumen.sh --baum ~/Machen/Strata --zyklus
+python3 ../strata_split4_patch/check_split4.py --baum ~/strata --modell ~/Modelle/modell.gguf
+python3 ../strata_split4_patch/check_split4.py --baum ~/strata --als-ob 75     # was wäre ein Rechner mit Turing-Karten?
+bash      ../strata_split4_patch/install.sh    --baum ~/strata --selbsttest
+bash      ../strata_split4_patch/aufraeumen.sh --baum ~/strata --zyklus
 ```
 
 `install.sh` fragt die Karten ab, baut für deren Architektur und beweist die Kernel.
