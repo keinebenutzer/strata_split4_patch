@@ -221,7 +221,7 @@ index 745c7e87a..a24cb8bbc 100644
  constexpr int GCH_KQ_PER = GCH * HS / GCR_THREADS, GCH_V_PER = GCH * GCB / GCR_THREADS,
                GCH_PRE_PER = (GCH_PREP_FLOATS + GCR_THREADS - 1) / GCR_THREADS;
 diff --git a/engine/src/split/src/gguf.cpp b/engine/src/split/src/gguf.cpp
-index 1e4084603..9b37ce702 100644
+index 1e4084603..08881f460 100644
 --- a/engine/src/split/src/gguf.cpp
 +++ b/engine/src/split/src/gguf.cpp
 @@ -39,6 +39,8 @@ TypeInfo type_info(uint32_t t) {
@@ -233,7 +233,7 @@ index 1e4084603..9b37ce702 100644
          case T_IQ3_XXS: return {256, 98};
          case T_IQ3_S: return {256, 110};
          case T_IQ2_S: return {256, 82};
-@@ -146,12 +148,14 @@ void Gguf::convert_small_tensors() {
+@@ -146,12 +148,12 @@ void Gguf::convert_small_tensors() {
      std::vector<Job> jobs;
      for (auto& kv : tensors_) {
          Tensor& t = kv.second;
@@ -243,9 +243,7 @@ index 1e4084603..9b37ce702 100644
 +        const uint32_t want = conv::wanted_type(t.name);
 +        if (t.type == T_Q2_0 && want == 0xFFFFFFFFu) {   // routed experts only: the same values as Q4_0 blocks.
 +            owned_.emplace_back();                        // A shared expert in Q2_0 must NOT take this shortcut: it needs Q8_0.
-+            conv::repack_q2_0_to_q4_0(t, owned_.back());
-+            ++converted_;
-+
++            jobs.push_back({&t, 0, true, &owned_.back()});   // as a job: converted_ = jobs.size() counts it and the repack threads like the rest
              continue;
          }
 -        const uint32_t want = conv::wanted_type(t.name);
