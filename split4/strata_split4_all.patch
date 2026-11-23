@@ -1,8 +1,8 @@
 diff --git a/engine/src/split/CMakeLists.txt b/engine/src/split/CMakeLists.txt
-index 31102acda..a8ec34ab8 100644
+index ec7cedd14..dd6895074 100644
 --- a/engine/src/split/CMakeLists.txt
 +++ b/engine/src/split/CMakeLists.txt
-@@ -68,9 +68,7 @@ set(_sp ${CMAKE_CURRENT_SOURCE_DIR})
+@@ -77,9 +77,7 @@ set(_sp ${CMAKE_CURRENT_SOURCE_DIR})
  set(_sp_engine
      ${_sp}/src/gguf.cpp ${_sp}/src/model.cpp ${_sp}/src/store.cpp ${_sp}/src/moe_mma.cu ${_sp}/src/engine.cu
      ${_sp}/src/engine_common.cu ${_sp}/src/prefill.cu ${_sp}/src/session.cpp ${_sp}/src/batch.cpp ${_sp}/tools/sfnx.cpp)
@@ -13,7 +13,7 @@ index 31102acda..a8ec34ab8 100644
  if(_fnx_hip)
    set(_fnx_lang HIP)
  else()
-@@ -143,9 +141,9 @@ foreach(_n ${STRATA_SPLIT_CARDS})
+@@ -152,9 +150,9 @@ foreach(_n ${STRATA_SPLIT_CARDS})
    set_target_properties(${_t} PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
  endforeach()
  
@@ -26,7 +26,7 @@ index 31102acda..a8ec34ab8 100644
  #   cmake --build <dir> --target strata-split-selftest && <dir>/src/split/strata-split-selftest [device]     (exit 0: every test passed)
  if(_fnx_hip)
    list(GET STRATA_SPLIT_CARDS 0 _nst)
-@@ -158,12 +156,27 @@ if(_fnx_hip)
+@@ -167,12 +165,27 @@ if(_fnx_hip)
    target_compile_options(${_t} PRIVATE "$<$<COMPILE_LANGUAGE:HIP>:SHELL:-include ${_sp}/src/hip/fnx_hip.h>")
    target_link_libraries(${_t} PRIVATE strata_hip_runtime ${STRATA_HIP_BLAS_TARGETS})
    set_target_properties(${_t} PROPERTIES CXX_STANDARD 17 HIP_STANDARD 17 HIP_STANDARD_REQUIRED ON HIP_ARCHITECTURES "${_fnx_hip_archs}")
@@ -221,10 +221,10 @@ index 745c7e87a..a24cb8bbc 100644
  constexpr int GCH_KQ_PER = GCH * HS / GCR_THREADS, GCH_V_PER = GCH * GCB / GCR_THREADS,
                GCH_PRE_PER = (GCH_PREP_FLOATS + GCR_THREADS - 1) / GCR_THREADS;
 diff --git a/engine/src/split/src/gguf.cpp b/engine/src/split/src/gguf.cpp
-index 1e4084603..08881f460 100644
+index 7a00761af..d1c134f1f 100644
 --- a/engine/src/split/src/gguf.cpp
 +++ b/engine/src/split/src/gguf.cpp
-@@ -39,6 +39,8 @@ TypeInfo type_info(uint32_t t) {
+@@ -47,6 +47,8 @@ TypeInfo type_info(uint32_t t) {
          case T_Q5_K: return {256, 176};
          case T_Q6_K: return {256, 210};
          case T_IQ4_NL: return {32, 18};
@@ -233,7 +233,7 @@ index 1e4084603..08881f460 100644
          case T_IQ3_XXS: return {256, 98};
          case T_IQ3_S: return {256, 110};
          case T_IQ2_S: return {256, 82};
-@@ -146,12 +148,12 @@ void Gguf::convert_small_tensors() {
+@@ -154,12 +156,12 @@ void Gguf::convert_small_tensors() {
      std::vector<Job> jobs;
      for (auto& kv : tensors_) {
          Tensor& t = kv.second;
@@ -251,7 +251,7 @@ index 1e4084603..08881f460 100644
          owned_.emplace_back();
          jobs.push_back({&t, want, false, &owned_.back()});
 diff --git a/engine/src/split/src/gguf.hpp b/engine/src/split/src/gguf.hpp
-index 2bd5efec6..a0b200df2 100644
+index 88d0dc335..e44458fb7 100644
 --- a/engine/src/split/src/gguf.hpp
 +++ b/engine/src/split/src/gguf.hpp
 @@ -22,7 +22,7 @@ namespace fnx {
@@ -408,7 +408,7 @@ index 36f8d3dc0..05db962b2 100644
      }
      ck_launch(down ? "moe_down (big jobs)" : "moe_gate_up (big jobs)");
 diff --git a/engine/src/split/src/model.cpp b/engine/src/split/src/model.cpp
-index b5dc85450..01009ebc5 100644
+index f5c2eed68..85c985ea2 100644
 --- a/engine/src/split/src/model.cpp
 +++ b/engine/src/split/src/model.cpp
 @@ -6,9 +6,9 @@
@@ -422,7 +422,7 @@ index b5dc85450..01009ebc5 100644
  #endif
  
  #include <cuda_runtime.h>
-@@ -145,6 +145,27 @@ void check_cards() {
+@@ -155,6 +155,27 @@ void check_cards() {
          for (const std::string& line : d.lines) std::fprintf(stderr, "fnx: %s\n", line.c_str());
          if (!d.ok) throw std::runtime_error("the kernel self-test failed on " + std::string(prop.gcnArchName).substr(0, std::string(prop.gcnArchName).find(':')) + ", the split engine does not run on this card");
      }
@@ -450,7 +450,7 @@ index b5dc85450..01009ebc5 100644
  #endif
  }
  
-@@ -848,7 +869,7 @@ void load_card(Stager& st, CardW& c, const std::vector<std::vector<char>>& resid
+@@ -858,7 +879,7 @@ void load_card(Stager& st, CardW& c, const std::vector<std::vector<char>>& resid
          w.down_e = up.expert_cols(L(l, "ffn_down_exps.weight"), c.ff0 / 32, c.ff1 / 32, w.down_e_stride, hd);
          w.sh_gu = up.dense(up.rows2(L(l, "ffn_gate_shexp.weight"), range(c.ff0, c.ff1), L(l, "ffn_up_shexp.weight"), range(c.ff0, c.ff1)));
          w.sh_down = up.dense(up.cols(L(l, "ffn_down_shexp.weight"), range(c.ff0 / 32, c.ff1 / 32)));
@@ -459,7 +459,7 @@ index b5dc85450..01009ebc5 100644
          if (l == PLE_LAYER) {
              const Tensor& pk = L(l, "ple_key.weight");
              const Tensor& pv = L(l, "ple_value.weight");
-@@ -1224,7 +1245,7 @@ Mtp::~Mtp() { free_mtp_cards(cards); }
+@@ -1282,7 +1303,7 @@ Mtp::~Mtp() { free_mtp_cards(cards); }
  // the cards (the app's rule, strata_control/split_engine.py, refuses it earlier; this is the same check for a start that skipped the rule). The
  // server then starts the normal layer split. Q2_0 is not listed: the Gguf has already repacked it to Q4_0.
  static void check_supported(const Gguf& g) {
@@ -468,7 +468,7 @@ index b5dc85450..01009ebc5 100644
      for (const auto& kv : g.tensors()) {
          const std::string& n = kv.first;
          if (n.find("_exps.weight") == std::string::npos || n.find("shexp") != std::string::npos) continue;
-@@ -1443,8 +1464,12 @@ Model::Model(const std::string& path, Load how, Store* store, const std::string*
+@@ -1501,8 +1522,12 @@ Model::Model(const std::string& path, Load how, Store* store, const std::string*
              }
          });
      for (auto& t : th) t.join();
@@ -483,7 +483,7 @@ index b5dc85450..01009ebc5 100644
      // the disk rate only when the disk gave nearly all of it (tools/lab.sh estimates its next cold loads from it)
      const double disk = st.disk_bytes() / 1e9, cache = st.cache_bytes() / 1e9;
      char rate[64] = "";
-@@ -1521,8 +1546,12 @@ void each_card(std::vector<CardW>& cards, F f) {
+@@ -1579,8 +1604,12 @@ void each_card(std::vector<CardW>& cards, F f) {
              } catch (const std::exception& e) { errs[c] = e.what(); }
          });
      for (auto& t : th) t.join();
@@ -498,7 +498,7 @@ index b5dc85450..01009ebc5 100644
  }
  }  // namespace
  
-@@ -1595,7 +1624,7 @@ void card_fields(CardW& c, F f) {
+@@ -1653,7 +1682,7 @@ void card_fields(CardW& c, F f) {
          f(c.ple_norm_query), f(c.ple_norm_conv), f(c.ple_conv), f(c.bytes), f(c.host_bytes);
  }
  #if !FNX_27B   // the 27B has no holder (plain loads only)
@@ -874,10 +874,10 @@ index 0288e5203..9e8c20966 100644
      const auto t0 = std::chrono::steady_clock::now();
      const std::string bad = fnx::selftest_card(dev, covered);
 diff --git a/engine/src/split/tools/sfnx.cpp b/engine/src/split/tools/sfnx.cpp
-index e4fdd124e..0c5dc229d 100644
+index 11bf62e5a..6ace69d56 100644
 --- a/engine/src/split/tools/sfnx.cpp
 +++ b/engine/src/split/tools/sfnx.cpp
-@@ -860,6 +860,24 @@ struct Server {
+@@ -864,6 +864,24 @@ struct Server {
                       slot, st.prompt_tokens, st.reused, st.prompt_tokens - st.reused, st.prompt_ms, st.generated, st.decode_ms,
                       st.generated * 1000.0 / std::max(1.0, st.decode_ms), st.drafts_accepted, st.drafts_offered, st.rounds, st.lookup_rounds,
                       st.decode_ms / std::max(1, st.rounds));
@@ -903,7 +903,7 @@ index e4fdd124e..0c5dc229d 100644
          save_routes();
      }
 diff --git a/terminal/strata_control/split_engine.py b/terminal/strata_control/split_engine.py
-index cc4db12e9..6dada7f76 100644
+index 3db42755e..dfedf5edf 100644
 --- a/terminal/strata_control/split_engine.py
 +++ b/terminal/strata_control/split_engine.py
 @@ -12,7 +12,7 @@ has actually been run:
@@ -1031,7 +1031,7 @@ index cc4db12e9..6dada7f76 100644
  def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: float, ram_available_gib: float, model: ModelFacts,
             context: int = TESTED_CONTEXT, allow_untested: bool = False, cache_mib: int = CONVERSATION_CACHE_MIB) -> Decision:
      """Whether the all-cards split engine runs this launch, with plain reasons when not."""
-@@ -207,7 +276,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -208,7 +277,12 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
          if len({c.vendor for c in cards}) != 1:
              why.append("the cards are of different makes")
          if len({(c.name, c.vram_mib) for c in cards}) != 1:
@@ -1045,7 +1045,7 @@ index cc4db12e9..6dada7f76 100644
          if make == "nvidia" and not all(c.cc >= 70 for c in cards):
              why.append("a card is too old for it")
          if make == "amd" and not all(c.arch_name in BUILT_ARCHS["amd"] for c in cards):
-@@ -223,7 +297,7 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -224,7 +298,7 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
              why.append(f"it has only been run on {ran} cards, not {n}")
      if cards and not all(c.arch_name in tested for c in cards):
          if allow_untested:
@@ -1054,7 +1054,7 @@ index cc4db12e9..6dada7f76 100644
          else:
              ran = "/".join(tested) if tested else "no"
              why.append(f"it has only been run on {ran} cards, not {cards[0].arch_name}")
-@@ -242,16 +316,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -243,16 +317,19 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
      if model.embd_type not in readable:
          why.append(f"the token embeddings are {model.embd_type}, it needs Q8_0" if not converts else
                     f"the token embeddings are {model.embd_type}, which it cannot convert to Q8_0")
@@ -1078,7 +1078,7 @@ index cc4db12e9..6dada7f76 100644
      if cards and n >= 2 and min(c.room_mib for c in cards) / 1024 < need_vram:
          has = f"{min(c.room_mib for c in cards) / 1024:.0f} GiB" + (" free" if any(c.free_mib is not None for c in cards) else "")   # free memory when it was read, else the size
          why.append(f"all the experts do not fit in the cards' memory (each card needs about {need_vram:.0f} GiB, has {has})")
-@@ -259,8 +336,8 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
+@@ -260,8 +337,8 @@ def decide(*, enabled: bool, system: str, cards: list[Card], ram_total_gib: floa
          why.append(f"there is not enough free RAM (about {need_ram + RAM_SPARE_GIB:.0f} GiB needed, {ram_available_gib:.0f} GiB free)")
      facts = dict(arch="/".join(archs), routed_types=tuple(sorted(model.routed_types)))
      if why:
@@ -1089,7 +1089,7 @@ index cc4db12e9..6dada7f76 100644
  
  
  def split_config(base: dict, decision: Decision, *, exe: str, native: str, mtp_dir: str | None, draft_vocab: str, context: int,
-@@ -278,8 +355,15 @@ def split_config(base: dict, decision: Decision, *, exe: str, native: str, mtp_d
+@@ -279,8 +356,15 @@ def split_config(base: dict, decision: Decision, *, exe: str, native: str, mtp_d
                     "--spec", "6", "--lookup", "15", "--conversation-cache-mib", str(cache_mib), "--batch", str(min(MAX_LANES, max(lanes, 1)))]
      if vision:
          cfg["args"].append("--vision")
@@ -1108,7 +1108,7 @@ index cc4db12e9..6dada7f76 100644
      # The split engine runs the model's own draft layer (the MTP) and nothing else. Saying so in the config ("drafting": "mtp") keeps serve/server.py's
      # drafter step, which resolves Auto to DFlash2 where the engine has it, from adding DFlash2 flags to the split engine's arguments (it would refuse them
 diff --git a/terminal/tests/split/test_split_engine.py b/terminal/tests/split/test_split_engine.py
-index 0a0d7c3b4..3831477f8 100644
+index dc3ae7a77..64eb7976a 100644
 --- a/terminal/tests/split/test_split_engine.py
 +++ b/terminal/tests/split/test_split_engine.py
 @@ -2,6 +2,7 @@
