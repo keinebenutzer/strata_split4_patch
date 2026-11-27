@@ -6,7 +6,10 @@ Der Patch macht aus Stratas Split-Engine eine, die **jede Schicht auf allen Kart
 (2–4 Karten), ohne den Build an eine einzige GPU-Architektur zu binden — plus die Skripte, die sie
 auf einem Rechner zum Laufen bringen, den niemand im Voraus kennt.
 
-**Basis:** `73d4f4196` = Tag **v0.2.20** (Engine **0.1.66**). Ältere Schnitte bleiben als Tags
+**Basis:** `4560d0379` = Tag **v0.2.23** (Engine **0.1.70**). Der Schnitt wanderte von v0.2.20
+konfliktfrei hoch: Upstream 0.2.23 hat 133 Engine-Dateien geändert (fast nur Inkling-2-Backends),
+keine einzige davon ist eine split4-Patch-Datei — der Patchinhalt ist bytegleich zum 0.2.20-Schnitt.
+Ältere Schnitte bleiben als Tags
 erhalten: `archive/split4-on-c6f6427d9` (v0.2.19 / Engine 0.1.65), `archive/split4-on-6e38f588a` (v0.2.18 / Engine 0.1.64), `archive/split4-on-12d491da4` (v0.2.17 / Engine 0.1.63), `archive/split4-on-58ee32277` (v0.2.16 / Engine 0.1.62), `archive/split4-on-c77572806`
 (v0.2.15), `archive/split4-on-7726f80c` (0.1.59.1). Wer auf einem älteren Stand bleibt, holt sich
 den passenden Schnitt über den Tag.
@@ -43,7 +46,7 @@ Decode-Kernel sind unkritisch (18,0 KiB). `sm_98` gibt es nicht; reale Stufen si
 
 | Datei | was sie tut |
 |---|---|
-| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `73d4f4196`, 19 Dateien, +658/−48) |
+| `split4/strata_split4_all.patch` | der eine Großpatch (Basis `4560d0379`, 19 Dateien, +658/−48) |
 | `split4/BASE.txt` | die Basis-Commit-Nummer, damit die Skripte sie nicht raten |
 | `install.sh` | Karten fragen → prüfen → anwenden → bauen → beweisen. Optionen `--nur-pruefen`, `--ohne-bau`, `--zurueck`, `--selbsttest`, `--testbau`, `--arch`, `--karten` |
 | `check_split4.py` | prüfen ohne zu ändern: Karten (nvidia-smi), Modell (GGUF), dieselbe Regel wie die Engine, plus der Bau-Befehl für diesen Rechner |
@@ -116,6 +119,13 @@ Der Build braucht CUDA: `-DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=ON -DSTRAT
 
 ## Was bewiesen ist und was nicht
 
+* **bewiesen (27.11.2026, Schnitt auf `4560d0379` = v0.2.23 / Engine 0.1.70):** Rebase des
+  0.2.20-Schnitts auf die neue Basis **ohne einen einzigen Konflikt**. Upstream 0.2.23 änderte
+  133 Engine-Dateien — keine davon gehört zum split4-Patch (die Split-Dateien `engine/src/split/*`
+  sind zwischen 0.2.20 und 0.2.23 unverändert), der Patchinhalt ist deshalb **bytegleich** zum
+  0.2.20-Schnitt (md5 `0e864574`). Zyklus auf frischer Worktree: `check` konfliktfrei (19 Dateien),
+  gelegter Baum **null Zeilen** zum Schnitt, `revert` sauber (0 Dateien). Alter Schnitt als Tag
+  `archive/split4-on-73d4f4196` (v0.2.20 / Engine 0.1.66).
 * **bewiesen (23.11.2026, Schnitt auf `73d4f4196` = v0.2.20 / Engine 0.1.66):** Upstream hat
   zwischen 0.2.19 und 0.2.20 zehn Split-Dateien geändert (`model.cpp`, `gguf.cpp`, `sfnx.cpp`,
   `CMakeLists.txt` unter anderem). Der Rebase des 0219-Schnitts auf die neue Basis ging **ohne
